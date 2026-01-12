@@ -1,0 +1,250 @@
+import { 
+  users, userProfiles, sources, reports, reportRuns, sourceRuns, 
+  articleSummaries, reportOutputs, agentCalls, toolCalls,
+  type User, type InsertUser, 
+  type UserProfile, type InsertUserProfile,
+  type Source, type InsertSource,
+  type Report, type InsertReport,
+  type ReportRun, type InsertReportRun,
+  type SourceRun, type InsertSourceRun,
+  type ArticleSummary, type InsertArticleSummary,
+  type ReportOutput, type InsertReportOutput,
+  type AgentCall, type InsertAgentCall,
+  type ToolCall, type InsertToolCall
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, desc } from "drizzle-orm";
+
+export interface IStorage {
+  // Users
+  getUser(id: number): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  updateUserLastLogin(id: number): Promise<void>;
+  
+  // User Profiles
+  getUserProfile(userId: number): Promise<UserProfile | undefined>;
+  createUserProfile(profile: InsertUserProfile): Promise<UserProfile>;
+  updateUserProfile(userId: number, profile: Partial<InsertUserProfile>): Promise<UserProfile | undefined>;
+  
+  // Sources
+  getSources(): Promise<Source[]>;
+  getActiveSources(): Promise<Source[]>;
+  getSource(id: number): Promise<Source | undefined>;
+  createSource(source: InsertSource): Promise<Source>;
+  
+  // Reports
+  getReportsByUser(userId: number): Promise<Report[]>;
+  getReport(id: number): Promise<Report | undefined>;
+  createReport(report: InsertReport): Promise<Report>;
+  updateReportStatus(id: number, status: string, errorMessage?: string): Promise<void>;
+  
+  // Report Runs
+  getReportRun(id: number): Promise<ReportRun | undefined>;
+  getReportRunsByReport(reportId: number): Promise<ReportRun[]>;
+  createReportRun(run: InsertReportRun): Promise<ReportRun>;
+  updateReportRunStatus(id: number, status: string): Promise<void>;
+  
+  // Source Runs
+  getSourceRunsByReportRun(reportRunId: number): Promise<SourceRun[]>;
+  createSourceRun(run: InsertSourceRun): Promise<SourceRun>;
+  updateSourceRun(id: number, updates: Partial<InsertSourceRun>): Promise<void>;
+  
+  // Article Summaries
+  getArticleSummariesBySourceRun(sourceRunId: number): Promise<ArticleSummary[]>;
+  getArticleSummariesByReportRun(reportRunId: number): Promise<ArticleSummary[]>;
+  createArticleSummary(summary: InsertArticleSummary): Promise<ArticleSummary>;
+  
+  // Report Outputs
+  getReportOutput(reportRunId: number): Promise<ReportOutput | undefined>;
+  createReportOutput(output: InsertReportOutput): Promise<ReportOutput>;
+  
+  // Agent Calls (debugging)
+  createAgentCall(call: InsertAgentCall): Promise<AgentCall>;
+  getAgentCallsByReportRun(reportRunId: number): Promise<AgentCall[]>;
+  updateAgentCall(id: number, updates: Partial<InsertAgentCall>): Promise<void>;
+  
+  // Tool Calls (debugging)
+  createToolCall(call: InsertToolCall): Promise<ToolCall>;
+  getToolCallsBySourceRun(sourceRunId: number): Promise<ToolCall[]>;
+}
+
+export class DatabaseStorage implements IStorage {
+  // Users
+  async getUser(id: number): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db.insert(users).values(insertUser).returning();
+    return user;
+  }
+
+  async updateUserLastLogin(id: number): Promise<void> {
+    await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, id));
+  }
+
+  // User Profiles
+  async getUserProfile(userId: number): Promise<UserProfile | undefined> {
+    const [profile] = await db.select().from(userProfiles).where(eq(userProfiles.userId, userId));
+    return profile || undefined;
+  }
+
+  async createUserProfile(profile: InsertUserProfile): Promise<UserProfile> {
+    const [created] = await db.insert(userProfiles).values(profile).returning();
+    return created;
+  }
+
+  async updateUserProfile(userId: number, updates: Partial<InsertUserProfile>): Promise<UserProfile | undefined> {
+    const [updated] = await db
+      .update(userProfiles)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(userProfiles.userId, userId))
+      .returning();
+    return updated || undefined;
+  }
+
+  // Sources
+  async getSources(): Promise<Source[]> {
+    return db.select().from(sources);
+  }
+
+  async getActiveSources(): Promise<Source[]> {
+    return db.select().from(sources).where(eq(sources.isActive, true));
+  }
+
+  async getSource(id: number): Promise<Source | undefined> {
+    const [source] = await db.select().from(sources).where(eq(sources.id, id));
+    return source || undefined;
+  }
+
+  async createSource(source: InsertSource): Promise<Source> {
+    const [created] = await db.insert(sources).values(source).returning();
+    return created;
+  }
+
+  // Reports
+  async getReportsByUser(userId: number): Promise<Report[]> {
+    return db.select().from(reports).where(eq(reports.userId, userId)).orderBy(desc(reports.createdAt));
+  }
+
+  async getReport(id: number): Promise<Report | undefined> {
+    const [report] = await db.select().from(reports).where(eq(reports.id, id));
+    return report || undefined;
+  }
+
+  async createReport(report: InsertReport): Promise<Report> {
+    const [created] = await db.insert(reports).values(report).returning();
+    return created;
+  }
+
+  async updateReportStatus(id: number, status: string, errorMessage?: string): Promise<void> {
+    await db.update(reports).set({ 
+      status, 
+      errorMessage,
+      completedAt: status === 'complete' || status === 'failed' ? new Date() : undefined 
+    }).where(eq(reports.id, id));
+  }
+
+  // Report Runs
+  async getReportRun(id: number): Promise<ReportRun | undefined> {
+    const [run] = await db.select().from(reportRuns).where(eq(reportRuns.id, id));
+    return run || undefined;
+  }
+
+  async getReportRunsByReport(reportId: number): Promise<ReportRun[]> {
+    return db.select().from(reportRuns).where(eq(reportRuns.reportId, reportId));
+  }
+
+  async createReportRun(run: InsertReportRun): Promise<ReportRun> {
+    const [created] = await db.insert(reportRuns).values(run).returning();
+    return created;
+  }
+
+  async updateReportRunStatus(id: number, status: string): Promise<void> {
+    await db.update(reportRuns).set({ 
+      status,
+      completedAt: status === 'complete' || status === 'failed' ? new Date() : undefined 
+    }).where(eq(reportRuns.id, id));
+  }
+
+  // Source Runs
+  async getSourceRunsByReportRun(reportRunId: number): Promise<SourceRun[]> {
+    return db.select().from(sourceRuns).where(eq(sourceRuns.reportRunId, reportRunId));
+  }
+
+  async createSourceRun(run: InsertSourceRun): Promise<SourceRun> {
+    const [created] = await db.insert(sourceRuns).values(run).returning();
+    return created;
+  }
+
+  async updateSourceRun(id: number, updates: Partial<InsertSourceRun>): Promise<void> {
+    await db.update(sourceRuns).set(updates).where(eq(sourceRuns.id, id));
+  }
+
+  // Article Summaries
+  async getArticleSummariesBySourceRun(sourceRunId: number): Promise<ArticleSummary[]> {
+    return db.select().from(articleSummaries).where(eq(articleSummaries.sourceRunId, sourceRunId));
+  }
+
+  async getArticleSummariesByReportRun(reportRunId: number): Promise<ArticleSummary[]> {
+    const runs = await this.getSourceRunsByReportRun(reportRunId);
+    const runIds = runs.map(r => r.id);
+    if (runIds.length === 0) return [];
+    
+    const results: ArticleSummary[] = [];
+    for (const runId of runIds) {
+      const summaries = await db.select().from(articleSummaries).where(eq(articleSummaries.sourceRunId, runId));
+      results.push(...summaries);
+    }
+    return results;
+  }
+
+  async createArticleSummary(summary: InsertArticleSummary): Promise<ArticleSummary> {
+    const [created] = await db.insert(articleSummaries).values(summary).returning();
+    return created;
+  }
+
+  // Report Outputs
+  async getReportOutput(reportRunId: number): Promise<ReportOutput | undefined> {
+    const [output] = await db.select().from(reportOutputs).where(eq(reportOutputs.reportRunId, reportRunId));
+    return output || undefined;
+  }
+
+  async createReportOutput(output: InsertReportOutput): Promise<ReportOutput> {
+    const [created] = await db.insert(reportOutputs).values(output).returning();
+    return created;
+  }
+
+  // Agent Calls
+  async createAgentCall(call: InsertAgentCall): Promise<AgentCall> {
+    const [created] = await db.insert(agentCalls).values(call).returning();
+    return created;
+  }
+
+  async getAgentCallsByReportRun(reportRunId: number): Promise<AgentCall[]> {
+    return db.select().from(agentCalls).where(eq(agentCalls.reportRunId, reportRunId));
+  }
+
+  async updateAgentCall(id: number, updates: Partial<InsertAgentCall>): Promise<void> {
+    await db.update(agentCalls).set(updates).where(eq(agentCalls.id, id));
+  }
+
+  // Tool Calls
+  async createToolCall(call: InsertToolCall): Promise<ToolCall> {
+    const [created] = await db.insert(toolCalls).values(call).returning();
+    return created;
+  }
+
+  async getToolCallsBySourceRun(sourceRunId: number): Promise<ToolCall[]> {
+    return db.select().from(toolCalls).where(eq(toolCalls.sourceRunId, sourceRunId));
+  }
+}
+
+export const storage = new DatabaseStorage();

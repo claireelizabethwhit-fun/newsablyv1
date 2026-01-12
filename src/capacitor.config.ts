@@ -4,7 +4,6 @@ const config: CapacitorConfig = {
   appId: 'com.newsably.app',
   appName: 'Newsably',
   webDir: 'dist',
-  bundledWebRuntime: false,
   backgroundColor: '#F8FAFC',
   
   plugins: {

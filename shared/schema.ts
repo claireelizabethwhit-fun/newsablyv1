@@ -1,0 +1,236 @@
+import { pgTable, serial, varchar, text, timestamp, boolean, integer, real, json } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
+
+// Users table - authentication
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  email: varchar("email", { length: 255 }).unique().notNull(),
+  passwordHash: varchar("password_hash", { length: 255 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  lastLoginAt: timestamp("last_login_at"),
+});
+
+// User profiles table - onboarding preferences
+export const userProfiles = pgTable("user_profiles", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull().unique(),
+  industry: varchar("industry", { length: 100 }),
+  industryDefinition: text("industry_definition"),
+  roleLevel: varchar("role_level", { length: 100 }),
+  geography: varchar("geography", { length: 100 }),
+  subtopics: json("subtopics").$type<string[]>().default([]),
+  exclusions: json("exclusions").$type<string[]>().default([]),
+  preferences: json("preferences").$type<{ tone?: string; depth?: string; maxItems?: number }>().default({}),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+// Sources table - news source configuration
+export const sources = pgTable("sources", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  homepageUrl: varchar("homepage_url", { length: 500 }).notNull(),
+  allowedDomains: json("allowed_domains").$type<string[]>().default([]),
+  seedRssUrls: json("seed_rss_urls").$type<string[]>().default([]),
+  seedSitemapUrls: json("seed_sitemap_urls").$type<string[]>().default([]),
+  isActive: boolean("is_active").default(true).notNull(),
+});
+
+// Reports table - user-requested reports
+export const reports = pgTable("reports", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  industry: varchar("industry", { length: 100 }),
+  roleLevel: varchar("role_level", { length: 100 }),
+  geography: varchar("geography", { length: 100 }),
+  subtopics: json("subtopics").$type<string[]>().default([]),
+  exclusions: json("exclusions").$type<string[]>().default([]),
+  preferences: json("preferences").$type<{ tone?: string; depth?: string; maxItems?: number }>().default({}),
+  timeWindowStart: timestamp("time_window_start"),
+  timeWindowEnd: timestamp("time_window_end"),
+  status: varchar("status", { length: 50 }).default("running").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  completedAt: timestamp("completed_at"),
+  errorMessage: text("error_message"),
+});
+
+// Report runs table - agent orchestration
+export const reportRuns = pgTable("report_runs", {
+  id: serial("id").primaryKey(),
+  reportId: integer("report_id").references(() => reports.id).notNull(),
+  appVersion: varchar("app_version", { length: 50 }),
+  promptVersionAgent1: varchar("prompt_version_agent1", { length: 50 }),
+  promptVersionAgent2: varchar("prompt_version_agent2", { length: 50 }),
+  status: varchar("status", { length: 50 }).default("running").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  completedAt: timestamp("completed_at"),
+});
+
+// Source runs table - per-source scraping runs
+export const sourceRuns = pgTable("source_runs", {
+  id: serial("id").primaryKey(),
+  reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),
+  sourceId: integer("source_id").references(() => sources.id).notNull(),
+  status: varchar("status", { length: 50 }).default("queued").notNull(),
+  strategyUsed: varchar("strategy_used", { length: 50 }),
+  articlesFound: integer("articles_found").default(0),
+  articlesFetched: integer("articles_fetched").default(0),
+  articlesSummarized: integer("articles_summarized").default(0),
+  notes: text("notes"),
+  errorCode: varchar("error_code", { length: 100 }),
+  errorMessage: text("error_message"),
+  startedAt: timestamp("started_at"),
+  finishedAt: timestamp("finished_at"),
+});
+
+// Article summaries table - Agent 1 output
+export const articleSummaries = pgTable("article_summaries", {
+  id: serial("id").primaryKey(),
+  sourceRunId: integer("source_run_id").references(() => sourceRuns.id).notNull(),
+  sourceName: varchar("source_name", { length: 255 }),
+  title: text("title").notNull(),
+  summary: text("summary").notNull(),
+  url: varchar("url", { length: 1000 }).notNull(),
+  publishedAt: timestamp("published_at"),
+  topics: json("topics").$type<string[]>().default([]),
+  relevanceScore: real("relevance_score"),
+  selectionReason: text("selection_reason"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Report outputs table - Agent 2 final output
+export const reportOutputs = pgTable("report_outputs", {
+  id: serial("id").primaryKey(),
+  reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),
+  outputJson: json("output_json").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Agent calls table - debugging/traceability
+export const agentCalls = pgTable("agent_calls", {
+  id: serial("id").primaryKey(),
+  reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),
+  sourceRunId: integer("source_run_id").references(() => sourceRuns.id),
+  agentName: varchar("agent_name", { length: 50 }).notNull(),
+  requestId: varchar("request_id", { length: 100 }),
+  inputJson: json("input_json"),
+  outputJson: json("output_json"),
+  status: varchar("status", { length: 50 }).default("ok").notNull(),
+  errorMessage: text("error_message"),
+  startedAt: timestamp("started_at"),
+  finishedAt: timestamp("finished_at"),
+});
+
+// Tool calls table - debugging/traceability
+export const toolCalls = pgTable("tool_calls", {
+  id: serial("id").primaryKey(),
+  sourceRunId: integer("source_run_id").references(() => sourceRuns.id).notNull(),
+  toolName: varchar("tool_name", { length: 100 }).notNull(),
+  inputJson: json("input_json"),
+  outputJson: json("output_json"),
+  status: varchar("status", { length: 50 }).default("ok").notNull(),
+  startedAt: timestamp("started_at"),
+  finishedAt: timestamp("finished_at"),
+});
+
+// Relations
+export const usersRelations = relations(users, ({ one, many }) => ({
+  profile: one(userProfiles, {
+    fields: [users.id],
+    references: [userProfiles.userId],
+  }),
+  reports: many(reports),
+}));
+
+export const userProfilesRelations = relations(userProfiles, ({ one }) => ({
+  user: one(users, {
+    fields: [userProfiles.userId],
+    references: [users.id],
+  }),
+}));
+
+export const reportsRelations = relations(reports, ({ one, many }) => ({
+  user: one(users, {
+    fields: [reports.userId],
+    references: [users.id],
+  }),
+  reportRuns: many(reportRuns),
+}));
+
+export const reportRunsRelations = relations(reportRuns, ({ one, many }) => ({
+  report: one(reports, {
+    fields: [reportRuns.reportId],
+    references: [reports.id],
+  }),
+  sourceRuns: many(sourceRuns),
+  reportOutputs: many(reportOutputs),
+  agentCalls: many(agentCalls),
+}));
+
+export const sourceRunsRelations = relations(sourceRuns, ({ one, many }) => ({
+  reportRun: one(reportRuns, {
+    fields: [sourceRuns.reportRunId],
+    references: [reportRuns.id],
+  }),
+  source: one(sources, {
+    fields: [sourceRuns.sourceId],
+    references: [sources.id],
+  }),
+  articleSummaries: many(articleSummaries),
+  agentCalls: many(agentCalls),
+  toolCalls: many(toolCalls),
+}));
+
+export const articleSummariesRelations = relations(articleSummaries, ({ one }) => ({
+  sourceRun: one(sourceRuns, {
+    fields: [articleSummaries.sourceRunId],
+    references: [sourceRuns.id],
+  }),
+}));
+
+export const reportOutputsRelations = relations(reportOutputs, ({ one }) => ({
+  reportRun: one(reportRuns, {
+    fields: [reportOutputs.reportRunId],
+    references: [reportRuns.id],
+  }),
+}));
+
+export const agentCallsRelations = relations(agentCalls, ({ one }) => ({
+  reportRun: one(reportRuns, {
+    fields: [agentCalls.reportRunId],
+    references: [reportRuns.id],
+  }),
+  sourceRun: one(sourceRuns, {
+    fields: [agentCalls.sourceRunId],
+    references: [sourceRuns.id],
+  }),
+}));
+
+export const toolCallsRelations = relations(toolCalls, ({ one }) => ({
+  sourceRun: one(sourceRuns, {
+    fields: [toolCalls.sourceRunId],
+    references: [sourceRuns.id],
+  }),
+}));
+
+// Type exports
+export type User = typeof users.$inferSelect;
+export type InsertUser = typeof users.$inferInsert;
+export type UserProfile = typeof userProfiles.$inferSelect;
+export type InsertUserProfile = typeof userProfiles.$inferInsert;
+export type Source = typeof sources.$inferSelect;
+export type InsertSource = typeof sources.$inferInsert;
+export type Report = typeof reports.$inferSelect;
+export type InsertReport = typeof reports.$inferInsert;
+export type ReportRun = typeof reportRuns.$inferSelect;
+export type InsertReportRun = typeof reportRuns.$inferInsert;
+export type SourceRun = typeof sourceRuns.$inferSelect;
+export type InsertSourceRun = typeof sourceRuns.$inferInsert;
+export type ArticleSummary = typeof articleSummaries.$inferSelect;
+export type InsertArticleSummary = typeof articleSummaries.$inferInsert;
+export type ReportOutput = typeof reportOutputs.$inferSelect;
+export type InsertReportOutput = typeof reportOutputs.$inferInsert;
+export type AgentCall = typeof agentCalls.$inferSelect;
+export type InsertAgentCall = typeof agentCalls.$inferInsert;
+export type ToolCall = typeof toolCalls.$inferSelect;
+export type InsertToolCall = typeof toolCalls.$inferInsert;
