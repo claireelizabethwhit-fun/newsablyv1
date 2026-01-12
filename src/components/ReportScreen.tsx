@@ -1,0 +1,171 @@
+import { useState } from 'react';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from './ui/tabs';
+import { FileText, Menu, User, Settings, Plus, ChevronRight } from 'lucide-react';
+import { CurrentReportView } from './CurrentReportView';
+import { PreviousReportsView } from './PreviousReportsView';
+import { InsightsDetailView } from './InsightsDetailView';
+import { ManageAccountView } from './ManageAccountView';
+import { AddReportDialog } from './AddReportDialog';
+import { EmailNotificationPrompt } from './EmailNotificationPrompt';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+} from './ui/dropdown-menu';
+
+export function ReportScreen() {
+  const [activeTab, setActiveTab] = useState('current');
+  const [showInsightsDetail, setShowInsightsDetail] = useState(false);
+  const [showManageAccount, setShowManageAccount] = useState(false);
+  const [showAddReportDialog, setShowAddReportDialog] = useState(false);
+  const [showNotificationBell, setShowNotificationBell] = useState(true);
+  const [notificationPopoverOpen, setNotificationPopoverOpen] = useState(false);
+
+  // Handle navigation to insights detail view
+  const handleViewInsights = () => {
+    setShowInsightsDetail(true);
+  };
+
+  // Handle back navigation from insights detail
+  const handleBackToReport = () => {
+    setShowInsightsDetail(false);
+  };
+
+  // Handle navigation to manage account
+  const handleManageAccount = () => {
+    setShowManageAccount(true);
+  };
+
+  // Handle back navigation from manage account
+  const handleBackFromAccount = () => {
+    setShowManageAccount(false);
+  };
+
+  // Handle add report options
+  const handleAddReport = () => {
+    setShowAddReportDialog(true);
+  };
+
+  // Handle notification "Yes" - navigate to email notifications
+  const handleNotificationYes = () => {
+    setNotificationPopoverOpen(false);
+    setShowNotificationBell(false);
+    setShowManageAccount(true);
+  };
+
+  // Handle notification "No" - dismiss the bell
+  const handleNotificationNo = () => {
+    setNotificationPopoverOpen(false);
+    setShowNotificationBell(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#E8FDFB]">
+      {/* Header */}
+      <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-10">
+        <div className="px-5 lg:px-6 py-5 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 bg-gradient-to-br from-[#1F6FEB] to-[#1557c0] rounded-[14px] flex items-center justify-center">
+              <FileText className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h1 className="text-[#0F172A]">Newsably</h1>
+              <p className="text-[#64748B] text-sm">Real world insights, delivered</p>
+            </div>
+          </div>
+          
+          {/* Right side icons */}
+          <div className="flex items-center gap-2">
+            {/* Account Dropdown Menu */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="w-10 h-10 rounded-full bg-[#F8FAFC] flex items-center justify-center hover:bg-[#E2E8F0] transition-colors">
+                  <User className="w-5 h-5 text-[#64748B]" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 bg-white">
+                <DropdownMenuItem 
+                  onClick={handleManageAccount}
+                  className="cursor-pointer"
+                >
+                  <Settings className="w-4 h-4 mr-2" />
+                  Manage Account
+                </DropdownMenuItem>
+                
+                <DropdownMenuSeparator />
+                
+                <DropdownMenuItem 
+                  onClick={handleAddReport}
+                  className="cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add Reports
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </header>
+
+      {/* Tab Navigation */}
+      <div className="bg-white px-5 lg:px-6 py-4">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="w-full h-auto bg-[#F8FAFC] p-1.5 rounded-[16px] border-0">
+            <TabsTrigger 
+              value="current" 
+              className="flex-1 h-11 rounded-[12px] border-0 text-[#64748B] data-[state=active]:bg-white data-[state=active]:text-[#1F6FEB] data-[state=active]:shadow-sm bg-transparent transition-all duration-200"
+            >
+              Current Report
+            </TabsTrigger>
+            <TabsTrigger 
+              value="previous" 
+              className="flex-1 h-11 rounded-[12px] border-0 text-[#64748B] data-[state=active]:bg-white data-[state=active]:text-[#1F6FEB] data-[state=active]:shadow-sm bg-transparent transition-all duration-200"
+            >
+              Previous Reports
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
+      {/* Content */}
+      <main className="pb-6">
+        {showManageAccount ? (
+          <ManageAccountView onBack={handleBackFromAccount} />
+        ) : showInsightsDetail ? (
+          <InsightsDetailView onBack={handleBackToReport} />
+        ) : (
+          <>
+            {activeTab === 'current' ? (
+              <CurrentReportView onViewInsights={handleViewInsights} />
+            ) : (
+              <PreviousReportsView />
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Add Report Dialog */}
+      <AddReportDialog 
+        open={showAddReportDialog} 
+        onOpenChange={setShowAddReportDialog}
+      />
+
+      {/* Floating Notification Bell - Bottom Right */}
+      {showNotificationBell && (
+        <div className="fixed bottom-6 right-4 z-50">
+          <EmailNotificationPrompt
+            open={notificationPopoverOpen}
+            onOpenChange={setNotificationPopoverOpen}
+            onYes={handleNotificationYes}
+            onNo={handleNotificationNo}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
