@@ -1,0 +1,220 @@
+2) SQL tables you’ll want (minimal but effective)
+A) Accounts / auth
+
+users
+
+id (pk)
+
+email (unique)
+
+password_hash (or whatever auth you choose)
+
+created_at, last_login_at
+
+user_profiles
+
+id (pk)
+
+user_id (fk)
+
+industry
+
+industry_definition (nullable)
+
+role_level
+
+geography
+
+subtopics (json/array)
+
+exclusions (json/array)
+
+preferences (json: tone/depth/max_items)
+
+created_at, updated_at
+
+(You can keep subtopics/exclusions/preferences as JSON to stay aligned with your schemas.)
+
+B) Source configuration (so you can pick the 5 sources per run)
+
+sources
+
+id (pk)
+
+name
+
+homepage_url
+
+allowed_domains (json/array)
+
+seed_rss_urls (json/array, default empty)
+
+seed_sitemap_urls (json/array, default empty)
+
+is_active (boolean)
+
+(We agreed you have the list of sources; seeds are optional but supported.)
+
+C) Report runs (the thing the UI requests)
+
+reports
+
+id (pk) → this is your report_id
+
+user_id (fk)
+
+industry
+
+role_level
+
+geography
+
+subtopics (json/array)
+
+exclusions (json/array)
+
+preferences (json)
+
+time_window_start
+
+time_window_end
+
+status (running|complete|failed)
+
+created_at, completed_at (nullable)
+
+error_message (nullable)
+
+This is the top-level object the FE polls.
+
+D) Agent orchestration entities
+
+report_runs
+
+id (pk) → this is your run_id
+
+report_id (fk)
+
+app_version
+
+prompt_version_agent1
+
+prompt_version_agent2
+
+status (running|complete|failed)
+
+created_at, completed_at
+
+(If you want to keep it simpler, you can fold this into reports, but having a run entity helps trace retries.)
+
+source_runs
+
+id (pk) → this is your source_run_id
+
+report_run_id (fk)
+
+source_id (fk)
+
+status (queued|running|ok|partial|failed|timeout)
+
+strategy_used (rss|sitemap|homepage|none) (nullable until known)
+
+articles_found
+
+articles_fetched
+
+articles_summarized
+
+notes (short)
+
+error_code (nullable)
+
+error_message (nullable)
+
+started_at, finished_at
+
+This mirrors Agent 1’s source_coverage + discovery outcome.
+
+E) Content produced by Agent 1 (summaries)
+
+article_summaries
+
+id (pk) (your stable-ish article_summaries[].id)
+
+source_run_id (fk)
+
+source_name
+
+title
+
+summary
+
+url (unique per report_run if you want)
+
+published_at
+
+topics (json/array)
+
+relevance_score (nullable)
+
+selection_reason (nullable)
+
+created_at
+
+This table is what you later feed to Agent 2.
+
+F) Final report produced by Agent 2
+
+report_outputs
+
+id (pk)
+
+report_run_id (fk)
+
+output_json (json) → full NewsablyIndustryUpdatesOutputV1
+
+created_at
+
+(Keep full JSON here so FE can render without recomputation.)
+
+G) Debugging / traceability (this is what makes debugging easy)
+
+agent_calls
+
+id (pk)
+
+report_run_id (fk)
+
+source_run_id (nullable, set for Agent 1 calls)
+
+agent_name (agent1|agent2)
+
+request_id (string)
+
+input_json (json)
+
+output_json (json, nullable if failed)
+
+status (ok|failed)
+
+error_message (nullable)
+
+started_at, finished_at
+
+This is your “single pane of glass” for what the model received and returned.
+
+tool_calls
+
+id (pk)
+
+source_run_id (fk)
+
+tool_name (e.g. discover_source_endpoints)
+
+input_json (json)
+
+output_json (json)
+
+status (ok|failed)
+
+started_at, finished_at

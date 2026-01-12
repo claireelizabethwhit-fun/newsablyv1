@@ -1,0 +1,287 @@
+Agent 1 — Source Scrape + Summarize (per source)
+Purpose of Agent 1
+
+Operates on one source only
+
+Discovers RSS/sitemap/homepage
+
+Fetches articles (via tools)
+
+Summarizes relevant articles
+
+Produces normalized summaries + coverage + discovery metadata
+
+Does not generate insights or trends
+
+Agent 1 Input Contract
+NewsablySourceScrapeInputV1
+{
+  "schema_version": "v1",
+
+  "request_context": {
+    "request_id": "string",
+    "report_id": "string",
+    "run_id": "string",
+    "source_run_id": "string",
+    "created_at": "YYYY-MM-DDTHH:MM:SSZ",
+    "app_version": "string",
+    "prompt_version": "string"
+  },
+
+  "profile": {
+    "industry": "string",
+    "industry_definition": "string | null",
+    "role_level": "string",
+    "geography": "string",
+    "subtopics": ["string"],
+    "exclusions": ["string"]
+  },
+
+  "time_window": {
+    "start_date": "YYYY-MM-DD",
+    "end_date": "YYYY-MM-DD"
+  },
+
+  "source": {
+    "name": "string",
+    "homepage_url": "string",
+    "allowed_domains": ["string"],
+    "seed_rss_urls": ["string"],
+    "seed_sitemap_urls": ["string"]
+  },
+
+  "constraints": {
+    "max_discovered_urls": 120,
+    "max_articles_to_fetch": 30,
+    "max_articles_to_summarize": 12,
+    "max_article_chars": 30000
+  },
+
+  "policies": {
+    "only_use_allowed_domains": true,
+    "only_use_discovered_urls": true,
+    "no_external_citations": true
+  },
+
+  "debug": {
+    "trace_level": "none | standard | verbose",
+    "include_selection_reason": true,
+    "include_discovery_details": true
+  }
+}
+
+Why these fields exist
+
+request_context: end-to-end traceability across DB, tools, and agents
+
+profile + time_window: relevance filtering
+
+source: everything needed to scrape safely
+
+constraints: cost + latency control
+
+policies: hard guardrails for Agent Builder
+
+debug: lets you turn observability on/off without changing prompts
+
+Agent 1 Output Contract
+NewsablySourceScrapeOutputV1
+{
+  "schema_version": "v1",
+
+  "request_context": {
+    "request_id": "string",
+    "report_id": "string",
+    "run_id": "string",
+    "source_run_id": "string"
+  },
+
+  "source": {
+    "name": "string"
+  },
+
+  "source_coverage": {
+    "status": "ok | partial | failed | timeout",
+    "fetch_method": "rss | sitemap | homepage | none",
+    "articles_found": 0,
+    "articles_fetched": 0,
+    "articles_summarized": 0,
+    "min_date": "YYYY-MM-DD | null",
+    "max_date": "YYYY-MM-DD | null",
+    "notes": "string",
+    "error_code": "string | null",
+    "error_message": "string | null"
+  },
+
+  "discovery": {
+    "strategy_used": "rss | sitemap | homepage | none",
+    "rss_urls_found": ["string"],
+    "sitemap_urls_found": ["string"],
+    "robots_txt_checked": true,
+    "homepage_checked": true,
+    "notes": ["string"]
+  },
+
+  "article_summaries": [
+    {
+      "id": "string",
+      "title": "string",
+      "summary": "string",
+      "url": "string",
+      "published_at": "YYYY-MM-DD | null",
+      "topics": ["string"],
+      "relevance_score": 0.0,
+      "selection_reason": "string | null",
+      "evidence_urls": ["string"]
+    }
+  ],
+
+  "sources_used": ["string"],
+
+  "warnings": [
+    { "code": "string", "message": "string", "url": "string | null" }
+  ],
+
+  "errors": [
+    { "code": "string", "message": "string", "url": "string | null" }
+  ]
+}
+
+Key guarantees Agent 1 provides
+
+Every summary is grounded in one URL
+
+Coverage explains why a source is thin or failed
+
+Discovery metadata makes scraper debugging possible
+
+Output is safe to store directly and feed into Agent 2
+
+Agent 2 — Insights Generator (cross-source synthesis)
+Purpose of Agent 2
+
+Runs once per report
+
+Takes all summaries from all sources
+
+Synthesizes insights, trends, changes, actions
+
+Produces final UI-ready report
+
+Does no scraping and no tool calls
+
+Agent 2 Input Contract
+NewsablyInsightsInputV1
+{
+  "schema_version": "v1",
+
+  "request_context": {
+    "request_id": "string",
+    "report_id": "string",
+    "run_id": "string",
+    "created_at": "YYYY-MM-DDTHH:MM:SSZ",
+    "app_version": "string",
+    "prompt_version": "string"
+  },
+
+  "profile": {
+    "industry": "string",
+    "industry_definition": "string | null",
+    "role_level": "string",
+    "geography": "string",
+    "subtopics": ["string"],
+    "exclusions": ["string"]
+  },
+
+  "preferences": {
+    "tone": "executive",
+    "depth": "standard",
+    "max_items": 15
+  },
+
+  "time_window": {
+    "start_date": "YYYY-MM-DD",
+    "end_date": "YYYY-MM-DD"
+  },
+
+  "sources_scanned": ["string"],
+
+  "source_coverage": [
+    {
+      "source": "string",
+      "status": "ok | partial | failed | timeout",
+      "articles_found": 0,
+      "articles_used": 0,
+      "notes": "string"
+    }
+  ],
+
+  "summaries": [
+    {
+      "title": "string",
+      "summary": "string",
+      "url": "string",
+      "source": "string",
+      "published_at": "YYYY-MM-DD | null",
+      "topics": ["string"],
+      "relevance_score": 0.0
+    }
+  ],
+
+  "policies": {
+    "only_use_provided_urls": true
+  },
+
+  "debug": {
+    "trace_level": "none | standard | verbose"
+  }
+}
+
+Why Agent 2 input looks like this
+
+It mirrors what you store in DB (article_summaries, source_runs)
+
+No scraping fields = no ambiguity
+
+Hard URL policy prevents hallucinated citations
+
+Keeps Agent 2 cheap, fast, and predictable
+
+Agent 2 Output Contract
+NewsablyIndustryUpdatesOutputV1
+
+This is your final report schema, unchanged from what you already designed.
+
+It includes (high level):
+
+sources_scanned
+
+source_coverage
+
+executive_summary
+
+key_takeaways
+
+trending_topics
+
+what_changed
+
+why_it_matters
+
+recommended_actions
+
+report_summaries
+
+sources_used
+
+👉 Important: Every URL in this output must come from summaries[].url provided in the input.
+
+The mental model to keep you oriented
+
+Agent 1 = vertical slice per source
+
+“What did this publication say this week?”
+
+Agent 2 = horizontal synthesis
+
+“What changed across the industry this week?”
