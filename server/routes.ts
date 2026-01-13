@@ -2,16 +2,21 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import bcrypt from "bcrypt";
 import { storage } from "./storage";
+import { isAuthenticated, getCurrentUserId } from "./auth";
 
 const SALT_ROUNDS = 10;
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // ============ User Profile Routes ============
+  // ============ User Profile Routes (Protected) ============
   
-  // Get user profile
-  app.get("/api/profile/:userId", async (req, res) => {
+  // Get current user's profile
+  app.get("/api/profile", isAuthenticated, async (req, res) => {
     try {
-      const userId = parseInt(req.params.userId);
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
       const profile = await storage.getUserProfile(userId);
       if (!profile) {
         return res.status(404).json({ message: "Profile not found" });
@@ -23,15 +28,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Create or update user profile
-  app.post("/api/profile", async (req, res) => {
+  // Update current user's profile
+  app.put("/api/profile", isAuthenticated, async (req, res) => {
     try {
-      const { userId, industry, industryDefinition, roleLevel, geography, subtopics, exclusions, preferences } = req.body;
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const { name, industry, industryDefinition, roleLevel, geography, subtopics, exclusions, preferences } = req.body;
       
       const existingProfile = await storage.getUserProfile(userId);
       
       if (existingProfile) {
         const updated = await storage.updateUserProfile(userId, {
+          name,
           industry,
           industryDefinition,
           roleLevel,
@@ -44,6 +55,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else {
         const created = await storage.createUserProfile({
           userId,
+          name,
           industry,
           industryDefinition,
           roleLevel,
@@ -60,10 +72,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Update specific profile field
-  app.patch("/api/profile/:userId", async (req, res) => {
+  // Patch current user's profile
+  app.patch("/api/profile", isAuthenticated, async (req, res) => {
     try {
-      const userId = parseInt(req.params.userId);
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
       const updates = req.body;
       const updated = await storage.updateUserProfile(userId, updates);
       if (!updated) {
@@ -100,12 +116,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // ============ Reports Routes ============
+  // ============ Reports Routes (Protected) ============
   
-  // Get user's reports
-  app.get("/api/reports/:userId", async (req, res) => {
+  // Get current user's reports
+  app.get("/api/reports", isAuthenticated, async (req, res) => {
     try {
-      const userId = parseInt(req.params.userId);
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
       const reports = await storage.getReportsByUser(userId);
       res.json(reports);
     } catch (error) {
@@ -114,14 +134,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get single report
-  app.get("/api/report/:id", async (req, res) => {
+  // Get single report (only if owned by current user)
+  app.get("/api/report/:id", isAuthenticated, async (req, res) => {
     try {
-      const id = parseInt(req.params.id);
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const id = parseInt(req.params.id as string);
       const report = await storage.getReport(id);
+      
       if (!report) {
         return res.status(404).json({ message: "Report not found" });
       }
+      
+      // Check that the report belongs to the current user
+      if (report.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
       res.json(report);
     } catch (error) {
       console.error("Error fetching report:", error);
@@ -129,10 +161,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Create a new report
-  app.post("/api/reports", async (req, res) => {
+  // Create a new report for current user
+  app.post("/api/reports", isAuthenticated, async (req, res) => {
     try {
-      const report = await storage.createReport(req.body);
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const report = await storage.createReport({
+        ...req.body,
+        userId, // Always use the authenticated user's ID
+      });
       res.status(201).json(report);
     } catch (error) {
       console.error("Error creating report:", error);
@@ -195,6 +235,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         passwordHash,
       });
       
+      // Save user ID to session
+      req.session.userId = user.id;
+      
       res.status(201).json({ id: user.id, email: user.email });
     } catch (error) {
       console.error("Error registering user:", error);
@@ -224,10 +267,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       await storage.updateUserLastLogin(user.id);
       
+      // Save user ID to session
+      req.session.userId = user.id;
+      
       res.json({ id: user.id, email: user.email });
     } catch (error) {
       console.error("Error logging in:", error);
       res.status(500).json({ message: "Failed to login" });
+    }
+  });
+
+  // Logout user
+  app.post("/api/auth/logout", (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        return res.status(500).json({ message: "Failed to logout" });
+      }
+      res.json({ message: "Logged out successfully" });
+    });
+  });
+
+  // Get current user
+  app.get("/api/auth/me", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      const profile = await storage.getUserProfile(userId);
+      
+      res.json({ 
+        id: user.id, 
+        email: user.email,
+        profile: profile || null
+      });
+    } catch (error) {
+      console.error("Error getting current user:", error);
+      res.status(500).json({ message: "Failed to get user" });
     }
   });
 
@@ -283,6 +365,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         roleLevel,
         geography,
       });
+      
+      // Save user ID to session
+      req.session.userId = user.id;
       
       res.status(201).json({ 
         user: { id: user.id, email: user.email },
