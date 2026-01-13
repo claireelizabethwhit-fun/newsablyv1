@@ -199,6 +199,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ============ Article Summaries Routes ============
   
+  // Get article summaries for a specific report (Protected)
+  app.get("/api/reports/:reportId/summaries", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const reportId = parseInt(req.params.reportId);
+      const report = await storage.getReport(reportId);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      
+      if (report.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const summaries = await storage.getArticleSummariesByReport(reportId);
+      res.json(summaries);
+    } catch (error) {
+      console.error("Error fetching summaries:", error);
+      res.status(500).json({ message: "Failed to fetch summaries" });
+    }
+  });
+  
   // Get article summaries for a report run
   app.get("/api/summaries/:reportRunId", async (req, res) => {
     try {

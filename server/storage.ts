@@ -53,6 +53,7 @@ export interface IStorage {
   // Article Summaries
   getArticleSummariesBySourceRun(sourceRunId: number): Promise<ArticleSummary[]>;
   getArticleSummariesByReportRun(reportRunId: number): Promise<ArticleSummary[]>;
+  getArticleSummariesByReport(reportId: number): Promise<ArticleSummary[]>;
   createArticleSummary(summary: InsertArticleSummary): Promise<ArticleSummary>;
   
   // Report Outputs
@@ -209,6 +210,18 @@ export class DatabaseStorage implements IStorage {
   async createArticleSummary(summary: InsertArticleSummary): Promise<ArticleSummary> {
     const [created] = await db.insert(articleSummaries).values(summary).returning();
     return created;
+  }
+
+  async getArticleSummariesByReport(reportId: number): Promise<ArticleSummary[]> {
+    const runs = await this.getReportRunsByReport(reportId);
+    if (runs.length === 0) return [];
+    
+    const results: ArticleSummary[] = [];
+    for (const run of runs) {
+      const summaries = await this.getArticleSummariesByReportRun(run.id);
+      results.push(...summaries);
+    }
+    return results;
   }
 
   // Report Outputs
