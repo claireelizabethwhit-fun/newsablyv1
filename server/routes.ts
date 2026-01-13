@@ -266,6 +266,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get report insights/output for a specific report (Protected)
+  app.get("/api/reports/:reportId/insights", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const reportId = parseInt(req.params.reportId);
+      const report = await storage.getReport(reportId);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      
+      if (report.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const output = await storage.getReportOutputByReport(reportId);
+      if (!output) {
+        return res.status(404).json({ message: "No insights available for this report" });
+      }
+      
+      res.json(output);
+    } catch (error) {
+      console.error("Error fetching report insights:", error);
+      res.status(500).json({ message: "Failed to fetch report insights" });
+    }
+  });
+
   // ============ Auth Routes (simple for now) ============
   
   // Register user

@@ -161,7 +161,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getReportRunsByReport(reportId: number): Promise<ReportRun[]> {
-    return db.select().from(reportRuns).where(eq(reportRuns.reportId, reportId));
+    return db.select().from(reportRuns).where(eq(reportRuns.reportId, reportId)).orderBy(desc(reportRuns.id));
   }
 
   async createReportRun(run: InsertReportRun): Promise<ReportRun> {
@@ -255,6 +255,14 @@ export class DatabaseStorage implements IStorage {
   async getReportOutput(reportRunId: number): Promise<ReportOutput | undefined> {
     const [output] = await db.select().from(reportOutputs).where(eq(reportOutputs.reportRunId, reportRunId));
     return output || undefined;
+  }
+
+  async getReportOutputByReport(reportId: number): Promise<ReportOutput | undefined> {
+    const runs = await this.getReportRunsByReport(reportId);
+    if (runs.length === 0) return undefined;
+    
+    const latestRun = runs[0];
+    return this.getReportOutput(latestRun.id);
   }
 
   async createReportOutput(output: InsertReportOutput): Promise<ReportOutput> {
