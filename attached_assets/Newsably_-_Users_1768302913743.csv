@@ -1,0 +1,16 @@
+Page,Field on page,Table,Column,Status
+What industry do you work in?,industry pills,user_profiles,industry,required
+What industry do you work in?,"pop up ""tell us more""",user_profiles,industry_definition,optional
+What areas are you interested in?,topic pills,user_profiles,subtopics,required
+What is your role?,level pills,user_profiles,role_level,required
+"Lastly, where should we focus?",geography pills,user_profiles,geography,required
+Create Account,Full Name,user_profiles,user,required
+Create Account,Email,users,email,required
+Create Account,Password,users,password hash - hashed version of the password created for security,required
+Create Account,Confirm Password,users,password hash - hashed version of the password created for security,required
+,,,,
+,,,,
+,,,,
+Table,Notes,,,
+users,Created should be autopopulated based on initial creation time/date. Users can only see their data in the app,,,
+user_profiles,Created at and updated at should be autopopulated based on initial creation time/date and last update time/date respectively. User ID matches id in users table,,,
