@@ -60,8 +60,8 @@ export const reportRuns = pgTable("report_runs", {
   id: serial("id").primaryKey(),
   reportId: integer("report_id").references(() => reports.id).notNull(),
   appVersion: varchar("app_version", { length: 50 }),
-  promptVersionAgent1: varchar("prompt_version_agent1", { length: 50 }),
-  promptVersionAgent2: varchar("prompt_version_agent2", { length: 50 }),
+  promptVersionSourceScrolling: varchar("prompt_version_source_scrolling", { length: 50 }),
+  promptVersionInsight: varchar("prompt_version_insight", { length: 50 }),
   status: varchar("status", { length: 50 }).default("running").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   completedAt: timestamp("completed_at"),
@@ -84,7 +84,7 @@ export const sourceRuns = pgTable("source_runs", {
   finishedAt: timestamp("finished_at"),
 });
 
-// Article summaries table - Agent 1 output
+// Article summaries table - source_scrolling agent output
 export const articleSummaries = pgTable("article_summaries", {
   id: serial("id").primaryKey(),
   sourceRunId: integer("source_run_id").references(() => sourceRuns.id).notNull(),
@@ -99,7 +99,7 @@ export const articleSummaries = pgTable("article_summaries", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-// Report outputs table - Agent 2 final output
+// Report outputs table - insight agent final output
 export const reportOutputs = pgTable("report_outputs", {
   id: serial("id").primaryKey(),
   reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),

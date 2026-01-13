@@ -37,7 +37,12 @@ The schema follows a multi-tenant news aggregation pattern:
 - **Users & Profiles**: Authentication with separate profile preferences (industry, role, geography, subtopics)
 - **Sources**: Configurable news source configuration with RSS/sitemap URLs
 - **Reports**: User-requested reports with associated runs and article summaries
-- **Agent/Tool Calls**: Audit logging for AI agent operations (designed for future AI integration)
+- **Agent/Tool Calls**: Audit logging for AI agent operations
+
+### AI Agents Architecture
+The app uses two OpenAI-powered agents:
+- **source_scrolling agent**: Scrapes configured news sources (RSS/sitemaps), fetches articles, and generates summaries. Outputs to `article_summaries` table.
+- **insight agent**: Takes article summaries and generates personalized insights, trends, and reports based on user preferences. Outputs to `report_outputs` table.
 
 ### Authentication
 - Session-based authentication using express-session
