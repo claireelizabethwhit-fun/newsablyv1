@@ -78,6 +78,12 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
     setShowNotificationBell(false);
   };
 
+  // Handle selecting a report from Previous Reports
+  const handleSelectReport = (reportId: number) => {
+    setCurrentReportId(reportId);
+    setActiveTab('current');
+  };
+
   return (
     <div className="min-h-screen bg-[#E8FDFB]">
       {/* Header */}
@@ -175,7 +181,10 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
                 onViewInsights={handleViewInsights} 
               />
             ) : (
-              <PreviousReportsView />
+              <PreviousReportsView 
+                onSelectReport={handleSelectReport}
+                currentReportId={currentReportId}
+              />
             )}
           </>
         )}
