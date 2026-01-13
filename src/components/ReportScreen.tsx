@@ -35,12 +35,33 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   const [showInsightsDetail, setShowInsightsDetail] = useState(false);
   const [showManageAccount, setShowManageAccount] = useState(false);
   const [showAddReportDialog, setShowAddReportDialog] = useState(false);
-  const [showNotificationBell, setShowNotificationBell] = useState(true);
+  const [showNotificationBell, setShowNotificationBell] = useState(false);
   const [notificationPopoverOpen, setNotificationPopoverOpen] = useState(false);
   const [currentReportId, setCurrentReportId] = useState<number | null>(null);
   const [topicFilter, setTopicFilter] = useState<string | undefined>(undefined);
   const [isLoadingInitialReport, setIsLoadingInitialReport] = useState(true);
   const [showCustomSourceDialog, setShowCustomSourceDialog] = useState(false);
+  const [scrollToEmailSection, setScrollToEmailSection] = useState(false);
+
+  // Check if notification bell should be shown (not permanently dismissed or within 30-day snooze)
+  useEffect(() => {
+    const permanentlyDismissed = localStorage.getItem('notification_bell_dismissed_permanently');
+    const snoozedUntil = localStorage.getItem('notification_bell_snoozed_until');
+    
+    if (permanentlyDismissed === 'true') {
+      setShowNotificationBell(false);
+    } else if (snoozedUntil) {
+      const snoozeDate = new Date(snoozedUntil);
+      if (new Date() < snoozeDate) {
+        setShowNotificationBell(false);
+      } else {
+        localStorage.removeItem('notification_bell_snoozed_until');
+        setShowNotificationBell(true);
+      }
+    } else {
+      setShowNotificationBell(true);
+    }
+  }, []);
 
   // Fetch the most recent report on mount
   useEffect(() => {
@@ -86,8 +107,9 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   };
 
   // Handle back navigation from manage account
-  const handleBackFromAccount = () => {
+  const handleBackFromAccount = (enabledNotifications?: boolean) => {
     setShowManageAccount(false);
+    handleAccountPageClosed(enabledNotifications || false);
   };
 
   // Handle add news source click (tracking)
@@ -110,17 +132,37 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
     setShowAddReportDialog(true);
   };
 
-  // Handle notification "Yes" - navigate to email notifications
+  // Handle notification "Yes" - navigate to email notifications section
   const handleNotificationYes = () => {
     setNotificationPopoverOpen(false);
     setShowNotificationBell(false);
+    setScrollToEmailSection(true);
     setShowManageAccount(true);
   };
 
-  // Handle notification "No" - dismiss the bell
+  // Handle notification "No" - snooze the bell for 30 days
   const handleNotificationNo = () => {
     setNotificationPopoverOpen(false);
     setShowNotificationBell(false);
+    const snoozeUntil = new Date();
+    snoozeUntil.setDate(snoozeUntil.getDate() + 30);
+    localStorage.setItem('notification_bell_snoozed_until', snoozeUntil.toISOString());
+  };
+
+  // Handle when user enables email notifications - permanently dismiss bell
+  const handleEmailEnabled = () => {
+    localStorage.setItem('notification_bell_dismissed_permanently', 'true');
+    setShowNotificationBell(false);
+  };
+
+  // Handle when user leaves account page without enabling notifications - snooze for 30 days
+  const handleAccountPageClosed = (enabledNotifications: boolean) => {
+    setScrollToEmailSection(false);
+    if (!enabledNotifications) {
+      const snoozeUntil = new Date();
+      snoozeUntil.setDate(snoozeUntil.getDate() + 30);
+      localStorage.setItem('notification_bell_snoozed_until', snoozeUntil.toISOString());
+    }
   };
 
   // Handle selecting a report from Previous Reports
@@ -218,7 +260,11 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
       {/* Content */}
       <main className="pb-6">
         {showManageAccount ? (
-          <ManageAccountView onBack={handleBackFromAccount} />
+          <ManageAccountView 
+            onBack={handleBackFromAccount}
+            scrollToEmailSection={scrollToEmailSection}
+            onEmailEnabled={handleEmailEnabled}
+          />
         ) : showInsightsDetail && currentReportId ? (
           <InsightsDetailView 
             reportId={currentReportId} 

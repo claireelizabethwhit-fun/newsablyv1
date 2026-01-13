@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Mail, Lock, Bell, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -14,10 +14,14 @@ import {
 } from './ui/dialog';
 
 export interface ManageAccountViewProps {
-  onBack: () => void;
+  onBack: (enabledNotifications?: boolean) => void;
+  scrollToEmailSection?: boolean;
+  onEmailEnabled?: () => void;
 }
 
-export function ManageAccountView({ onBack }: ManageAccountViewProps) {
+export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled }: ManageAccountViewProps) {
+  const emailSectionRef = React.useRef<HTMLDivElement>(null);
+  const [hasEnabledNotification, setHasEnabledNotification] = React.useState(false);
   const [email, setEmail] = useState('');
   const [emailPassword, setEmailPassword] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -45,6 +49,8 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
     if (!currentValue) {
       setSelectedNotification(featureName);
       setShowNotificationDialog(true);
+      setHasEnabledNotification(true);
+      onEmailEnabled?.();
       try {
         await fetch('/api/track/feature-interest', {
           method: 'POST',
@@ -57,6 +63,18 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
       }
     }
   };
+
+  const handleBack = () => {
+    onBack(hasEnabledNotification);
+  };
+
+  useEffect(() => {
+    if (scrollToEmailSection && emailSectionRef.current) {
+      setTimeout(() => {
+        emailSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }
+  }, [scrollToEmailSection]);
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -155,7 +173,7 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
         <Button
           variant="ghost"
           size="sm"
-          onClick={onBack}
+          onClick={handleBack}
           className="text-[#1F6FEB] hover:bg-[#1F6FEB]/5 -ml-2 mb-4"
         >
           <ArrowLeft className="w-4 h-4 mr-2" />
@@ -291,7 +309,7 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
           </div>
         </div>
 
-        <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
+        <div ref={emailSectionRef} className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
           <div className="mb-5">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-[#2DD4BF]/10 rounded-[12px] flex items-center justify-center flex-shrink-0">
