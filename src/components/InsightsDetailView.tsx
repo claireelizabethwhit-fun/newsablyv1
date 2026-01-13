@@ -82,7 +82,7 @@ export function InsightsDetailView({ reportId, onBack }: InsightsDetailViewProps
           Back to Report
         </Button>
         
-        <h2 className="text-[#0F172A] mb-2">Detailed Insights</h2>
+        <h2 className="text-[#0F172A] mb-2 text-[31px] font-medium">Detailed Insights</h2>
         <p className="text-[#64748B]">
           {loading ? 'Loading...' : `${summaries.length} article ${summaries.length === 1 ? 'summary' : 'summaries'}`}
         </p>
