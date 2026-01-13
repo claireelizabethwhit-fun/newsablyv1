@@ -11,8 +11,10 @@ interface PreviousReport {
 
 interface PreviousReportsViewProps {
   onSelectReport: (reportId: number) => void;
-  currentReportId?: number;
+  currentReportId?: number | null;
 }
+
+const REPORTS_PER_PAGE = 5;
 
 function formatLongDate(dateString: string): string {
   const date = new Date(dateString);
@@ -32,6 +34,7 @@ export function PreviousReportsView({ onSelectReport, currentReportId }: Previou
   const [reports, setReports] = useState<PreviousReport[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(REPORTS_PER_PAGE);
 
   useEffect(() => {
     const fetchReports = async () => {
@@ -51,6 +54,13 @@ export function PreviousReportsView({ onSelectReport, currentReportId }: Previou
 
     fetchReports();
   }, []);
+
+  const handleLoadMore = () => {
+    setVisibleCount(prev => prev + REPORTS_PER_PAGE);
+  };
+
+  const visibleReports = reports.slice(0, visibleCount);
+  const hasMoreReports = visibleCount < reports.length;
 
   if (isLoading) {
     return (
@@ -93,7 +103,7 @@ export function PreviousReportsView({ onSelectReport, currentReportId }: Previou
       </div>
 
       <div className="space-y-3">
-        {reports.map((report) => {
+        {visibleReports.map((report) => {
           const isCurrentReport = report.id === currentReportId;
           const displayTitle = report.executiveSummary 
             ? truncateText(report.executiveSummary, 55)
@@ -145,6 +155,15 @@ export function PreviousReportsView({ onSelectReport, currentReportId }: Previou
           );
         })}
       </div>
+
+      {hasMoreReports && (
+        <button 
+          onClick={handleLoadMore}
+          className="w-full mt-6 py-3 text-[#1F6FEB] hover:bg-[#1F6FEB]/5 rounded-xl transition-colors font-medium"
+        >
+          Load More Reports
+        </button>
+      )}
     </div>
   );
 }

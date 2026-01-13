@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from './ui/tabs';
 import { FileText, Menu, User, Settings, Plus, ChevronRight, LogOut } from 'lucide-react';
 import { CurrentReportView } from './CurrentReportView';
@@ -29,8 +29,29 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   const [showAddReportDialog, setShowAddReportDialog] = useState(false);
   const [showNotificationBell, setShowNotificationBell] = useState(true);
   const [notificationPopoverOpen, setNotificationPopoverOpen] = useState(false);
-  const [currentReportId, setCurrentReportId] = useState<number>(3);
+  const [currentReportId, setCurrentReportId] = useState<number | null>(null);
   const [topicFilter, setTopicFilter] = useState<string | undefined>(undefined);
+  const [isLoadingInitialReport, setIsLoadingInitialReport] = useState(true);
+
+  // Fetch the most recent report on mount
+  useEffect(() => {
+    const fetchMostRecentReport = async () => {
+      try {
+        const response = await fetch('/api/reports/with-outputs');
+        if (response.ok) {
+          const reports = await response.json();
+          if (reports.length > 0) {
+            setCurrentReportId(reports[0].id);
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch reports:', error);
+      } finally {
+        setIsLoadingInitialReport(false);
+      }
+    };
+    fetchMostRecentReport();
+  }, []);
 
   // Handle navigation to insights detail view
   const handleViewInsights = (reportId: number, topicFilter?: string) => {
@@ -166,7 +187,7 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
       <main className="pb-6">
         {showManageAccount ? (
           <ManageAccountView onBack={handleBackFromAccount} />
-        ) : showInsightsDetail ? (
+        ) : showInsightsDetail && currentReportId ? (
           <InsightsDetailView 
             reportId={currentReportId} 
             topicFilter={topicFilter}
@@ -176,10 +197,21 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
         ) : (
           <>
             {activeTab === 'current' ? (
-              <CurrentReportView 
-                reportId={currentReportId}
-                onViewInsights={handleViewInsights} 
-              />
+              isLoadingInitialReport ? (
+                <div className="flex items-center justify-center min-h-[300px]">
+                  <div className="w-8 h-8 border-4 border-[#1F6FEB] border-t-transparent rounded-full animate-spin"></div>
+                </div>
+              ) : currentReportId ? (
+                <CurrentReportView 
+                  reportId={currentReportId}
+                  onViewInsights={handleViewInsights} 
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center min-h-[300px] text-[#64748B]">
+                  <FileText className="w-12 h-12 mb-4 opacity-50" />
+                  <p>No reports available yet</p>
+                </div>
+              )
             ) : (
               <PreviousReportsView 
                 onSelectReport={handleSelectReport}
