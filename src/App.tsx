@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { LoginScreen } from './components/LoginScreen';
 import { IndustryScreen } from './components/IndustryScreen';
 import { InterestsScreen } from './components/InterestsScreen';
 import { RoleScreen } from './components/RoleScreen';
@@ -7,12 +8,14 @@ import { DetailsScreen } from './components/DetailsScreen';
 import { LoadingScreen } from './components/LoadingScreen';
 import { ReportScreen } from './components/ReportScreen';
 
-type OnboardingStep = 'industry' | 'interests' | 'role' | 'geography' | 'details' | 'loading' | 'complete';
+type AppStep = 'login' | 'industry' | 'interests' | 'role' | 'geography' | 'details' | 'loading' | 'complete';
 
 export default function App() {
-  const [currentStep, setCurrentStep] = useState<OnboardingStep>('industry');
+  const [currentStep, setCurrentStep] = useState<AppStep>('login');
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [loginError, setLoginError] = useState('');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   
-  // Form state
   const [selectedIndustry, setSelectedIndustry] = useState('');
   const [otherIndustry, setOtherIndustry] = useState('');
   const [industryDescription, setIndustryDescription] = useState('');
@@ -26,12 +29,55 @@ export default function App() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const response = await fetch('/api/auth/me');
+        if (response.ok) {
+          setCurrentStep('complete');
+        }
+      } catch (error) {
+        console.error('Auth check failed:', error);
+      } finally {
+        setIsCheckingAuth(false);
+      }
+    };
+    checkAuth();
+  }, []);
+
+  const handleLogin = async (email: string, password: string) => {
+    setIsLoggingIn(true);
+    setLoginError('');
+    
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.message || 'Invalid email or password');
+      }
+      
+      setCurrentStep('complete');
+    } catch (error) {
+      setLoginError(error instanceof Error ? error.message : 'Login failed');
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleTryFree = () => {
+    setCurrentStep('industry');
+  };
+
   const handleSelectIndustry = (industry: string) => {
     setSelectedIndustry(industry);
     if (industry !== 'Other') {
       setOtherIndustry('');
     }
-    // Clear description when changing industries
     if (industry !== selectedIndustry) {
       setIndustryDescription('');
     }
@@ -78,7 +124,6 @@ export default function App() {
         throw new Error(data.message || 'Failed to create account');
       }
       
-      // Success - move to loading screen
       setCurrentStep('loading');
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Failed to create account');
@@ -90,6 +135,25 @@ export default function App() {
   const handleComplete = () => {
     setCurrentStep('complete');
   };
+
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-cyan-50/20 flex items-center justify-center">
+        <div className="w-8 h-8 border-4 border-[#1F6FEB] border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
+  if (currentStep === 'login') {
+    return (
+      <LoginScreen
+        onLogin={handleLogin}
+        onTryFree={handleTryFree}
+        isLoading={isLoggingIn}
+        error={loginError}
+      />
+    );
+  }
 
   if (currentStep === 'industry') {
     return (
@@ -161,7 +225,6 @@ export default function App() {
     return <LoadingScreen onComplete={handleComplete} />;
   }
 
-  // Complete state - placeholder for now
   return (
     <ReportScreen />
   );
