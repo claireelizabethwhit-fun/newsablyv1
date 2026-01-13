@@ -21,6 +21,10 @@ export default function App() {
   const [selectedGeography, setSelectedGeography] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   const handleSelectIndustry = (industry: string) => {
     setSelectedIndustry(industry);
@@ -49,18 +53,42 @@ export default function App() {
     setSelectedGeography(geography);
   };
 
+  const handleCreateAccount = async () => {
+    setIsSubmitting(true);
+    setSubmitError('');
+    
+    try {
+      const response = await fetch('/api/onboarding/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          password,
+          name,
+          industry: selectedIndustry === 'Other' ? otherIndustry : selectedIndustry,
+          industryDefinition: industryDescription,
+          subtopics: selectedInterests,
+          roleLevel: selectedRole,
+          geography: selectedGeography,
+        }),
+      });
+      
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.message || 'Failed to create account');
+      }
+      
+      // Success - move to loading screen
+      setCurrentStep('loading');
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Failed to create account');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleComplete = () => {
     setCurrentStep('complete');
-    // Here you would typically save the onboarding data and navigate to the main app
-    console.log('Onboarding complete!', {
-      industry: selectedIndustry === 'Other' ? otherIndustry : selectedIndustry,
-      industryDescription,
-      interests: selectedInterests,
-      role: selectedRole,
-      geography: selectedGeography,
-      name,
-      email
-    });
   };
 
   if (currentStep === 'industry') {
@@ -115,10 +143,16 @@ export default function App() {
       <DetailsScreen
         name={name}
         email={email}
+        password={password}
+        confirmPassword={confirmPassword}
         onNameChange={setName}
         onEmailChange={setEmail}
-        onNext={() => setCurrentStep('loading')}
+        onPasswordChange={setPassword}
+        onConfirmPasswordChange={setConfirmPassword}
+        onNext={handleCreateAccount}
         onBack={() => setCurrentStep('geography')}
+        isSubmitting={isSubmitting}
+        error={submitError}
       />
     );
   }

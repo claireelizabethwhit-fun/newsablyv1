@@ -231,6 +231,69 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ============ Onboarding Complete ============
+  
+  // Complete onboarding - creates user and profile in one transaction
+  app.post("/api/onboarding/complete", async (req, res) => {
+    try {
+      const { email, password, name, industry, industryDefinition, subtopics, roleLevel, geography } = req.body;
+      
+      // Validate required fields
+      if (!email || !password) {
+        return res.status(400).json({ message: "Email and password are required" });
+      }
+      if (!name) {
+        return res.status(400).json({ message: "Name is required" });
+      }
+      if (!industry) {
+        return res.status(400).json({ message: "Industry is required" });
+      }
+      if (!subtopics || subtopics.length === 0) {
+        return res.status(400).json({ message: "At least one topic is required" });
+      }
+      if (!roleLevel) {
+        return res.status(400).json({ message: "Role level is required" });
+      }
+      if (!geography) {
+        return res.status(400).json({ message: "Geography is required" });
+      }
+      
+      // Check if email already exists
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(400).json({ message: "Email already registered" });
+      }
+      
+      // Hash password
+      const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+      
+      // Create user
+      const user = await storage.createUser({
+        email,
+        passwordHash,
+      });
+      
+      // Create user profile
+      const profile = await storage.createUserProfile({
+        userId: user.id,
+        name,
+        industry,
+        industryDefinition: industryDefinition || null,
+        subtopics,
+        roleLevel,
+        geography,
+      });
+      
+      res.status(201).json({ 
+        user: { id: user.id, email: user.email },
+        profile: { id: profile.id, name: profile.name, industry: profile.industry }
+      });
+    } catch (error) {
+      console.error("Error completing onboarding:", error);
+      res.status(500).json({ message: "Failed to create account" });
+    }
+  });
+
   // ============ Health Check ============
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });

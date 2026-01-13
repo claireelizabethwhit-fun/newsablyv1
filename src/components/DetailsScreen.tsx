@@ -7,22 +7,32 @@ import { useState } from 'react';
 interface DetailsScreenProps {
   name: string;
   email: string;
+  password: string;
+  confirmPassword: string;
   onNameChange: (name: string) => void;
   onEmailChange: (email: string) => void;
+  onPasswordChange: (password: string) => void;
+  onConfirmPasswordChange: (confirmPassword: string) => void;
   onNext: () => void;
   onBack: () => void;
+  isSubmitting?: boolean;
+  error?: string;
 }
 
 export function DetailsScreen({
   name,
   email,
+  password,
+  confirmPassword,
   onNameChange,
   onEmailChange,
+  onPasswordChange,
+  onConfirmPasswordChange,
   onNext,
-  onBack
+  onBack,
+  isSubmitting = false,
+  error
 }: DetailsScreenProps) {
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -81,7 +91,7 @@ export function DetailsScreen({
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Enter your password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => onPasswordChange(e.target.value)}
                   className="border-2 border-[#E2E8F0] focus:ring-2 focus:ring-[#1F6FEB] bg-[#FFFFFF] h-12 rounded-2xl transition-all pr-12"
                 />
                 <button
@@ -104,7 +114,7 @@ export function DetailsScreen({
                   type={showConfirmPassword ? 'text' : 'password'}
                   placeholder="Confirm your password"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(e) => onConfirmPasswordChange(e.target.value)}
                   className="border-2 border-[#E2E8F0] focus:ring-2 focus:ring-[#1F6FEB] bg-[#FFFFFF] h-12 rounded-2xl transition-all pr-12"
                 />
                 <button
@@ -124,13 +134,18 @@ export function DetailsScreen({
 
         {/* Navigation */}
         <div className="pt-8 pb-4 space-y-3">
+          {error && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm text-center">
+              {error}
+            </div>
+          )}
           <Button
             onClick={onNext}
-            disabled={!canProceed}
+            disabled={!canProceed || isSubmitting}
             className="w-full h-14 rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#EE5A52] hover:shadow-lg hover:shadow-[#FF6B6B]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98]"
             style={{ fontSize: '22px' }}
           >
-            Continue
+            {isSubmitting ? 'Creating Account...' : 'Create Account'}
           </Button>
           <Button
             onClick={onBack}

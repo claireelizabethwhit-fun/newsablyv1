@@ -14,6 +14,7 @@ export const users = pgTable("users", {
 export const userProfiles = pgTable("user_profiles", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").references(() => users.id).notNull().unique(),
+  name: varchar("name", { length: 255 }),
   industry: varchar("industry", { length: 100 }),
   industryDefinition: text("industry_definition"),
   roleLevel: varchar("role_level", { length: 100 }),
