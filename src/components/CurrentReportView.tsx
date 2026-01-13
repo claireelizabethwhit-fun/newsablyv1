@@ -34,6 +34,7 @@ const calculateWeight = (count: number, maxCount: number): number => {
 export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentReportViewProps) {
   const [themes, setThemes] = useState<Theme[]>([]);
   const [keyTakeaways, setKeyTakeaways] = useState<string[]>([]);
+  const [executiveSummary, setExecutiveSummary] = useState<string>('');
   const [whatChanged, setWhatChanged] = useState<string[]>([]);
   const [whyItMatters, setWhyItMatters] = useState<string[]>([]);
   const [recommendedActions, setRecommendedActions] = useState<string[]>([]);
@@ -70,6 +71,9 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
           const insightsData = await insightsResponse.json();
           if (insightsData.keyTakeaways) {
             setKeyTakeaways(insightsData.keyTakeaways);
+          }
+          if (insightsData.executiveSummary) {
+            setExecutiveSummary(insightsData.executiveSummary);
           }
           if (insightsData.whatChanged) {
             setWhatChanged(insightsData.whatChanged);
@@ -122,6 +126,7 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
         {keyTakeaways.length > 0 && (
           <KeyPointsCard 
             points={keyTakeaways}
+            subtitle={executiveSummary || undefined}
             actionLabel="Get Details"
             onAction={() => onViewInsights?.(reportId)}
           />
