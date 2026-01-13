@@ -1,0 +1,4 @@
+FE element on card,Table,Column
+Title,articles_summaries,title
+Summary,articles_summaries,summary
+Read More button,articles_summaries,url
