@@ -17,7 +17,7 @@ export function OnboardingLayout({
   const progressValue = (currentStep / totalSteps) * 100;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#F8FAFC] via-[#F8FAFC] to-[#EEF2FF] flex flex-col relative overflow-hidden">
+    <div className="min-h-screen bg-[#F8F9FA] flex flex-col relative overflow-hidden">
       {/* Decorative gradient blobs */}
       <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-[#2DD4BF]/10 to-transparent rounded-full blur-3xl" />
       <div className="absolute bottom-0 left-0 w-64 h-64 bg-gradient-to-tr from-[#FF6B6B]/10 to-transparent rounded-full blur-3xl" />

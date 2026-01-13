@@ -172,7 +172,7 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#E8FDFB]">
+    <div className="min-h-screen bg-[#F8F9FA]">
       {/* Header */}
       <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-10">
         <div className="px-5 lg:px-6 py-5 flex items-center justify-between">

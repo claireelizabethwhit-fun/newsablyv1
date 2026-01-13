@@ -49,7 +49,7 @@ export function WhatsChangedCard({
   if (!hasContent) return null;
   
   return (
-    <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
+    <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0] shadow-sm">
       <div className="mb-5">
         <h3 className="text-[#0F172A] text-lg font-medium">Industry Updates</h3>
       </div>

@@ -27,7 +27,7 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
   const canSubmit = email.trim() !== '' && isValidEmail(email) && password.length >= 1;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-cyan-50/20 flex flex-col">
+    <div className="min-h-screen bg-[#F8F9FA] flex flex-col">
       <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-cyan-100/40 to-transparent rounded-full blur-3xl" />
       <div className="absolute bottom-0 left-0 w-80 h-80 bg-gradient-to-tr from-blue-100/30 to-transparent rounded-full blur-3xl" />
       

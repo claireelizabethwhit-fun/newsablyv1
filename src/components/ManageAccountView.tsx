@@ -185,7 +185,7 @@ export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled
       </div>
 
       <div className="space-y-5">
-        <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
+        <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0] shadow-sm">
           <div className="mb-5">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-[#1F6FEB]/10 rounded-[12px] flex items-center justify-center flex-shrink-0">
@@ -242,7 +242,7 @@ export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled
           </div>
         </div>
 
-        <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
+        <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0] shadow-sm">
           <div className="mb-5">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-[#FF6B6B]/10 rounded-[12px] flex items-center justify-center flex-shrink-0">
@@ -309,7 +309,7 @@ export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled
           </div>
         </div>
 
-        <div ref={emailSectionRef} className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
+        <div ref={emailSectionRef} className="bg-white rounded-[20px] p-6 border border-[#E2E8F0] shadow-sm">
           <div className="mb-5">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 bg-[#2DD4BF]/10 rounded-[12px] flex items-center justify-center flex-shrink-0">

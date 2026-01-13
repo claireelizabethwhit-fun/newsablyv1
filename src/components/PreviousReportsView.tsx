@@ -113,7 +113,7 @@ export function PreviousReportsView({ onSelectReport, currentReportId }: Previou
           return (
             <button
               key={report.id}
-              className={`w-full bg-white rounded-2xl p-4 border transition-all duration-200 text-left group ${
+              className={`w-full bg-white rounded-2xl p-4 border shadow-sm transition-all duration-200 text-left group ${
                 isCurrentReport 
                   ? 'border-[#1F6FEB] ring-2 ring-[#1F6FEB]/20' 
                   : 'border-[#E2E8F0] hover:border-[#1F6FEB] hover:shadow-md'

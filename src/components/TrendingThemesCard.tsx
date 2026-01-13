@@ -40,7 +40,7 @@ export function TrendingThemesCard({
   onTopicClick
 }: TrendingThemesCardProps) {
   return (
-    <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
+    <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0] shadow-sm">
       {/* Header */}
       <div className="mb-5">
         <h3 className="text-[#0F172A] mb-1.5">{title}</h3>
