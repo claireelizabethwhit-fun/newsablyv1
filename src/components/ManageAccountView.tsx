@@ -1,43 +1,123 @@
-import { useState } from 'react';
-import { ArrowLeft, Mail, Lock, Bell } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { ArrowLeft, Mail, Lock, Bell, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Switch } from './ui/switch';
+import { toast } from 'sonner';
 
 export interface ManageAccountViewProps {
   onBack: () => void;
 }
 
 export function ManageAccountView({ onBack }: ManageAccountViewProps) {
-  const [email, setEmail] = useState('user@example.com');
+  const [email, setEmail] = useState('');
+  const [emailPassword, setEmailPassword] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [loadingEmail, setLoadingEmail] = useState(false);
+  const [loadingPassword, setLoadingPassword] = useState(false);
+  const [loadingUser, setLoadingUser] = useState(true);
   
-  // Email notification preferences
   const [dailyReports, setDailyReports] = useState(true);
   const [weeklyDigest, setWeeklyDigest] = useState(true);
   const [breakingNews, setBreakingNews] = useState(false);
   const [productUpdates, setProductUpdates] = useState(true);
 
-  const handleUpdateEmail = () => {
-    console.log('Update email to:', email);
-    // Handle email update logic
-  };
+  useEffect(() => {
+    const fetchUser = async () => {
+      try {
+        const response = await fetch('/api/auth/me', {
+          credentials: 'include',
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setEmail(data.email || '');
+        }
+      } catch (error) {
+        console.error('Error fetching user:', error);
+      } finally {
+        setLoadingUser(false);
+      }
+    };
+    fetchUser();
+  }, []);
 
-  const handleUpdatePassword = () => {
-    if (newPassword !== confirmPassword) {
-      console.error('Passwords do not match');
+  const handleUpdateEmail = async () => {
+    if (!emailPassword) {
+      toast.error('Please enter your current password to update your email.');
       return;
     }
-    console.log('Update password');
-    // Handle password update logic
+
+    setLoadingEmail(true);
+    try {
+      const response = await fetch('/api/auth/email', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ newEmail: email, currentPassword: emailPassword }),
+      });
+      
+      const data = await response.json();
+      
+      if (response.ok) {
+        toast.success('Your email address has been updated successfully.');
+        setEmailPassword('');
+      } else {
+        toast.error(data.message || 'Failed to update email');
+      }
+    } catch (error) {
+      toast.error('An error occurred while updating your email.');
+    } finally {
+      setLoadingEmail(false);
+    }
+  };
+
+  const handleUpdatePassword = async () => {
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      toast.error('Please fill in all password fields.');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      toast.error('New password and confirmation must match.');
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      toast.error('Password must be at least 6 characters.');
+      return;
+    }
+
+    setLoadingPassword(true);
+    try {
+      const response = await fetch('/api/auth/password', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      
+      const data = await response.json();
+      
+      if (response.ok) {
+        toast.success('Your password has been updated successfully.');
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+      } else {
+        toast.error(data.message || 'Failed to update password');
+      }
+    } catch (error) {
+      toast.error('An error occurred while updating your password.');
+    } finally {
+      setLoadingPassword(false);
+    }
   };
 
   return (
     <div className="px-5 lg:px-6 pt-8 pb-6">
-      {/* Header with Back Button */}
       <div className="mb-8">
         <Button
           variant="ghost"
@@ -54,7 +134,6 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
       </div>
 
       <div className="space-y-5">
-        {/* Email Section */}
         <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
           <div className="mb-5">
             <div className="flex items-center gap-3 mb-4">
@@ -79,18 +158,39 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full"
+                disabled={loadingUser}
+              />
+            </div>
+            <div>
+              <Label htmlFor="email-password" className="text-sm text-[#64748B] mb-1.5 block">
+                Current Password
+              </Label>
+              <Input
+                id="email-password"
+                type="password"
+                value={emailPassword}
+                onChange={(e) => setEmailPassword(e.target.value)}
+                placeholder="Enter password to confirm"
+                className="w-full"
               />
             </div>
             <Button 
               onClick={handleUpdateEmail}
+              disabled={loadingEmail || loadingUser}
               className="w-full bg-[#1F6FEB] hover:bg-[#1557c0] text-white rounded-[12px]"
             >
-              Update Email
+              {loadingEmail ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Updating...
+                </>
+              ) : (
+                'Update Email'
+              )}
             </Button>
           </div>
         </div>
 
-        {/* Password Section */}
         <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
           <div className="mb-5">
             <div className="flex items-center gap-3 mb-4">
@@ -143,14 +243,21 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
             </div>
             <Button 
               onClick={handleUpdatePassword}
+              disabled={loadingPassword}
               className="w-full bg-[#1F6FEB] hover:bg-[#1557c0] text-white rounded-[12px]"
             >
-              Update Password
+              {loadingPassword ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Updating...
+                </>
+              ) : (
+                'Update Password'
+              )}
             </Button>
           </div>
         </div>
 
-        {/* Email Notifications Section */}
         <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
           <div className="mb-5">
             <div className="flex items-center gap-3 mb-4">
