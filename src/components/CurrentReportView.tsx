@@ -1,76 +1,25 @@
 import { useState, useEffect } from 'react';
-import { InsightCard, InsightType } from './InsightCard';
 import { TrendingThemesCard, Theme } from './TrendingThemesCard';
 import { WhatsChangedCard } from './WhatsChangedCard';
 import { KeyPointsCard } from './KeyPointsCard';
 import { Calendar, Download } from 'lucide-react';
 import { Button } from './ui/button';
 
-interface Insight {
-  id: string;
-  type: InsightType;
-  title: string;
-  description: string;
-  metadata?: string;
-  actionLabel?: string;
+interface ReportInsights {
+  keyTakeaways: string[];
+  whatChanged: string[];
+  whyItMatters: string[];
+  recommendedActions: string[];
+  executiveSummary: string;
+  sourcesScanned: number;
+  sourceCoverage: number;
+  sourcesUsed: string[];
 }
 
 export interface CurrentReportViewProps {
   onViewInsights?: (reportId: number, topicFilter?: string) => void;
   reportId?: number;
 }
-
-// Mock data for the current report
-const currentInsights: Insight[] = [
-  {
-    id: '1',
-    type: 'trend',
-    title: 'AI-Powered Features Gaining Traction',
-    description: 'Products with AI-driven personalization are seeing 40% higher engagement rates. Users expect intelligent recommendations and adaptive interfaces.',
-    metadata: '2 hours ago',
-    actionLabel: 'Read More'
-  },
-  {
-    id: '2',
-    type: 'alert',
-    title: 'Rising Customer Churn in Enterprise Segment',
-    description: 'Enterprise accounts show a 15% increase in churn this quarter. Primary concerns include onboarding complexity and lack of dedicated support.',
-    metadata: '4 hours ago',
-    actionLabel: 'View Details'
-  },
-  {
-    id: '3',
-    type: 'opportunity',
-    title: 'Mobile-First Approach Shows Promise',
-    description: 'Mobile usage has increased by 60% YoY. Consider prioritizing mobile features and responsive design improvements for Q1.',
-    metadata: '6 hours ago',
-    actionLabel: 'Explore'
-  },
-  {
-    id: '4',
-    type: 'metric',
-    title: 'User Activation Rate Improves',
-    description: 'New user activation increased from 45% to 62% after streamlining the onboarding flow. Users complete setup 3x faster on average.',
-    metadata: 'Yesterday',
-    actionLabel: 'See Analytics'
-  },
-  {
-    id: '5',
-    type: 'insight',
-    title: 'Integration Ecosystem Drives Retention',
-    description: 'Users with 3+ active integrations have 85% higher retention. Focus on building partnerships and expanding integration marketplace.',
-    metadata: 'Yesterday',
-    actionLabel: 'Learn More'
-  },
-  {
-    id: '6',
-    type: 'highlight',
-    title: 'Collaboration Features Most Requested',
-    description: 'Real-time collaboration and team workspaces are the #1 feature request. 78% of survey respondents want better team collaboration tools.',
-    metadata: '2 days ago',
-    actionLabel: 'View Feedback'
-  }
-];
 
 // Function to calculate weight (1-5) based on percentage of total mentions
 const calculateWeight = (count: number, maxCount: number): number => {
@@ -82,7 +31,7 @@ const calculateWeight = (count: number, maxCount: number): number => {
   return 1;
 };
 
-// Mock data for what's changed
+// Mock data for what's changed (will be replaced with real data later)
 const recentChanges = [
   {
     metric: 'Daily Active Users',
@@ -107,33 +56,10 @@ const recentChanges = [
   }
 ];
 
-// Mock data for key points
-const weeklyKeyPoints = [
-  {
-    text: 'Mobile engagement up 60% YoY - prioritize mobile-first features for Q1 roadmap',
-    category: 'positive' as const
-  },
-  {
-    text: 'Enterprise churn increased 15% - immediate focus needed on onboarding and support',
-    category: 'negative' as const
-  },
-  {
-    text: 'AI-powered features showing 40% higher engagement - consider expanding AI capabilities',
-    category: 'action' as const
-  },
-  {
-    text: 'Collaboration tools are #1 feature request - 78% of users want real-time team features',
-    category: 'action' as const
-  },
-  {
-    text: 'Integration users have 85% higher retention - expand marketplace partnerships',
-    category: 'positive' as const
-  }
-];
-
 export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentReportViewProps) {
   const [themes, setThemes] = useState<Theme[]>([]);
-  const [loadingTopics, setLoadingTopics] = useState(true);
+  const [keyTakeaways, setKeyTakeaways] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const reportDate = new Date().toLocaleDateString('en-US', { 
     month: 'long', 
@@ -142,14 +68,15 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
   });
 
   useEffect(() => {
-    const fetchTopics = async () => {
+    const fetchData = async () => {
       try {
-        const response = await fetch(`/api/reports/${reportId}/topics`, {
-          credentials: 'include',
-        });
+        const [topicsResponse, insightsResponse] = await Promise.all([
+          fetch(`/api/reports/${reportId}/topics`, { credentials: 'include' }),
+          fetch(`/api/reports/${reportId}/insights`, { credentials: 'include' }),
+        ]);
         
-        if (response.ok) {
-          const topicsData: { topic: string; count: number }[] = await response.json();
+        if (topicsResponse.ok) {
+          const topicsData: { topic: string; count: number }[] = await topicsResponse.json();
           
           if (topicsData.length > 0) {
             const maxCount = Math.max(...topicsData.map(t => t.count));
@@ -160,14 +87,21 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
             setThemes(convertedThemes);
           }
         }
+        
+        if (insightsResponse.ok) {
+          const insightsData = await insightsResponse.json();
+          if (insightsData.keyTakeaways) {
+            setKeyTakeaways(insightsData.keyTakeaways);
+          }
+        }
       } catch (error) {
-        console.error('Error fetching topics:', error);
+        console.error('Error fetching report data:', error);
       } finally {
-        setLoadingTopics(false);
+        setLoading(false);
       }
     };
 
-    fetchTopics();
+    fetchData();
   }, [reportId]);
 
   const handleTopicClick = (topic: string) => {
@@ -197,12 +131,14 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
 
       {/* Content Cards */}
       <div className="space-y-5">
-        {/* Key Points Card */}
-        <KeyPointsCard 
-          points={weeklyKeyPoints}
-          actionLabel="Get Details"
-          onAction={() => onViewInsights?.(reportId)}
-        />
+        {/* Key Takeaways Card */}
+        {keyTakeaways.length > 0 && (
+          <KeyPointsCard 
+            points={keyTakeaways}
+            actionLabel="Get Details"
+            onAction={() => onViewInsights?.(reportId)}
+          />
+        )}
 
         {/* Trending Themes Card */}
         {themes.length > 0 && (

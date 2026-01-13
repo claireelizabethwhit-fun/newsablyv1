@@ -1,36 +1,18 @@
-import { Sparkles, CheckCircle2 } from 'lucide-react';
-
-export interface KeyPoint {
-  text: string;
-  category?: 'positive' | 'negative' | 'neutral' | 'action';
-}
+import { useMemo } from 'react';
 
 export interface KeyPointsCardProps {
   title?: string;
   subtitle?: string;
-  points: KeyPoint[];
+  points: string[];
   actionLabel?: string;
   onAction?: () => void;
 }
 
-const categoryConfig = {
-  positive: {
-    color: '#2DD4BF',
-    dotColor: 'bg-[#2DD4BF]'
-  },
-  negative: {
-    color: '#FF6B6B',
-    dotColor: 'bg-[#FF6B6B]'
-  },
-  neutral: {
-    color: '#64748B',
-    dotColor: 'bg-[#64748B]'
-  },
-  action: {
-    color: '#1F6FEB',
-    dotColor: 'bg-[#1F6FEB]'
-  }
-};
+const brandColors = [
+  '#FF6B6B', // Coral
+  '#2DD4BF', // Mint
+  '#1F6FEB', // Blue
+];
 
 export function KeyPointsCard({ 
   title = 'Key Takeaways',
@@ -39,6 +21,10 @@ export function KeyPointsCard({
   actionLabel,
   onAction
 }: KeyPointsCardProps) {
+  const colorAssignments = useMemo(() => {
+    return points.map(() => brandColors[Math.floor(Math.random() * brandColors.length)]);
+  }, [points]);
+
   return (
     <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
       {/* Header */}
@@ -51,24 +37,20 @@ export function KeyPointsCard({
 
       {/* Key Points List */}
       <div className="space-y-4">
-        {points.map((point, index) => {
-          const category = point.category || 'neutral';
-          const config = categoryConfig[category];
+        {points.map((point, index) => (
+          <div key={index} className="flex items-start gap-3.5">
+            {/* Color Dot */}
+            <div 
+              className="w-2.5 h-2.5 rounded-full flex-shrink-0 mt-2"
+              style={{ backgroundColor: colorAssignments[index] }}
+            />
 
-          return (
-            <div key={index} className="flex items-start gap-3.5">
-              {/* Color Dot */}
-              <div 
-                className={`w-2.5 h-2.5 rounded-full ${config.dotColor} flex-shrink-0 mt-2`}
-              />
-
-              {/* Text */}
-              <p className="text-[#0F172A] flex-1 leading-relaxed text-[15px]">
-                {point.text}
-              </p>
-            </div>
-          );
-        })}
+            {/* Text */}
+            <p className="text-[#0F172A] flex-1 leading-relaxed text-[15px]">
+              {point}
+            </p>
+          </div>
+        ))}
       </div>
 
       {/* Action Button */}
