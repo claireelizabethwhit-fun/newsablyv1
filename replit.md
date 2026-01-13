@@ -1,0 +1,78 @@
+# Newsably
+
+## Overview
+
+Newsably is a news intelligence platform designed for product managers. It provides personalized industry insights, trend analysis, and curated news reports based on user preferences. The application features a multi-step onboarding flow to capture user industry, interests, role level, and geography, then generates tailored intelligence reports with insights, trending themes, and actionable metrics.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: React 18 with TypeScript
+- **Build Tool**: Vite with SWC for fast compilation
+- **Styling**: Tailwind CSS v4 with custom design tokens
+- **Component Library**: shadcn/ui (Radix UI primitives with custom styling)
+- **Charts**: Recharts for data visualization
+- **State Management**: React useState hooks (local component state)
+- **Routing**: Currently single-page with conditional rendering based on app state
+
+### Backend Architecture
+- **Runtime**: Node.js with Express
+- **Language**: TypeScript with ESM modules
+- **API Pattern**: RESTful endpoints under `/api/*` prefix
+- **Session Management**: express-session with cookie-based authentication
+- **Password Security**: bcrypt for password hashing
+
+### Data Storage
+- **Database**: PostgreSQL
+- **ORM**: Drizzle ORM with type-safe schema definitions
+- **Schema Location**: `shared/schema.ts` contains all table definitions
+- **Migrations**: Drizzle Kit for database migrations (`./migrations` directory)
+
+### Database Schema Design
+The schema follows a multi-tenant news aggregation pattern:
+- **Users & Profiles**: Authentication with separate profile preferences (industry, role, geography, subtopics)
+- **Sources**: Configurable news source configuration with RSS/sitemap URLs
+- **Reports**: User-requested reports with associated runs and article summaries
+- **Agent/Tool Calls**: Audit logging for AI agent operations (designed for future AI integration)
+
+### Authentication
+- Session-based authentication using express-session
+- Password hashing with bcrypt (10 salt rounds)
+- Protected routes use `isAuthenticated` middleware
+- Session stored server-side with secure cookie settings
+
+### Mobile Readiness
+- Capacitor configuration included for iOS/Android builds
+- Mobile-optimized CSS with safe area support
+- Touch-friendly UI components (minimum 44x44px touch targets)
+
+### Key Design Patterns
+- **Shared Types**: Schema types exported from `shared/schema.ts` for frontend/backend type consistency
+- **Storage Interface**: `IStorage` interface abstracts database operations for testability
+- **Component Composition**: UI built from small, reusable shadcn/ui components
+- **Path Aliases**: `@/*` for src, `@shared/*` for shared code, `@assets/*` for attached assets
+
+## External Dependencies
+
+### Database
+- **PostgreSQL**: Primary database (connection via `DATABASE_URL` environment variable)
+- **connect-pg-simple**: Session storage in PostgreSQL
+
+### UI Component Libraries
+- **Radix UI**: Full suite of accessible primitives (dialog, dropdown, tabs, etc.)
+- **Lucide React**: Icon library
+- **Recharts**: Charting library for data visualization
+- **Embla Carousel**: Carousel component
+- **cmdk**: Command palette component
+
+### Build & Development
+- **Vite**: Development server and build tool
+- **TypeScript**: Type checking across frontend and backend
+- **Drizzle Kit**: Database migration tooling
+
+### Mobile (Optional)
+- **Capacitor**: Native mobile app wrapper for iOS/Android deployment
