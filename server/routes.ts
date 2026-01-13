@@ -576,6 +576,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ============ Feature Interest Tracking ============
+  app.post("/api/track/feature-interest", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      const { featureName } = req.body;
+      
+      if (!featureName) {
+        return res.status(400).json({ message: "Feature name is required" });
+      }
+      
+      await storage.trackFeatureInterest(userId || null, featureName);
+      res.status(201).json({ success: true });
+    } catch (error) {
+      console.error("Error tracking feature interest:", error);
+      res.status(500).json({ message: "Failed to track interest" });
+    }
+  });
+
   // ============ Health Check ============
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });

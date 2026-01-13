@@ -1,6 +1,6 @@
 import { 
   users, userProfiles, sources, reports, reportRuns, sourceRuns, 
-  articleSummaries, reportOutputs, agentCalls, toolCalls,
+  articleSummaries, reportOutputs, agentCalls, toolCalls, featureInterestClicks,
   type User, type InsertUser, 
   type UserProfile, type InsertUserProfile,
   type Source, type InsertSource,
@@ -10,7 +10,8 @@ import {
   type ArticleSummary, type InsertArticleSummary,
   type ReportOutput, type InsertReportOutput,
   type AgentCall, type InsertAgentCall,
-  type ToolCall, type InsertToolCall
+  type ToolCall, type InsertToolCall,
+  type FeatureInterestClick
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
@@ -71,6 +72,9 @@ export interface IStorage {
   // Tool Calls (debugging)
   createToolCall(call: InsertToolCall): Promise<ToolCall>;
   getToolCallsBySourceRun(sourceRunId: number): Promise<ToolCall[]>;
+  
+  // Feature Interest Tracking
+  trackFeatureInterest(userId: number | null, featureName: string): Promise<FeatureInterestClick>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -302,6 +306,15 @@ export class DatabaseStorage implements IStorage {
 
   async getToolCallsBySourceRun(sourceRunId: number): Promise<ToolCall[]> {
     return db.select().from(toolCalls).where(eq(toolCalls.sourceRunId, sourceRunId));
+  }
+
+  // Feature Interest Tracking
+  async trackFeatureInterest(userId: number | null, featureName: string): Promise<FeatureInterestClick> {
+    const [created] = await db.insert(featureInterestClicks).values({
+      userId,
+      featureName,
+    }).returning();
+    return created;
   }
 }
 

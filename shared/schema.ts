@@ -143,6 +143,14 @@ export const toolCalls = pgTable("tool_calls", {
   finishedAt: timestamp("finished_at"),
 });
 
+// Feature interest tracking - tracks user interest in upcoming features
+export const featureInterestClicks = pgTable("feature_interest_clicks", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id),
+  featureName: varchar("feature_name", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ one, many }) => ({
   profile: one(userProfiles, {
@@ -244,3 +252,5 @@ export type AgentCall = typeof agentCalls.$inferSelect;
 export type InsertAgentCall = typeof agentCalls.$inferInsert;
 export type ToolCall = typeof toolCalls.$inferSelect;
 export type InsertToolCall = typeof toolCalls.$inferInsert;
+export type FeatureInterestClick = typeof featureInterestClicks.$inferSelect;
+export type InsertFeatureInterestClick = typeof featureInterestClicks.$inferInsert;

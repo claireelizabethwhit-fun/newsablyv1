@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from './ui/tabs';
-import { FileText, Menu, User, Settings, Plus, ChevronRight, LogOut } from 'lucide-react';
+import { FileText, Menu, User, Settings, Plus, ChevronRight, LogOut, Rss } from 'lucide-react';
 import { CurrentReportView } from './CurrentReportView';
 import { PreviousReportsView } from './PreviousReportsView';
 import { InsightsDetailView } from './InsightsDetailView';
@@ -17,6 +17,14 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from './ui/dropdown-menu';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from './ui/dialog';
+import { Button } from './ui/button';
 
 interface ReportScreenProps {
   onLogout?: () => void;
@@ -32,6 +40,7 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   const [currentReportId, setCurrentReportId] = useState<number | null>(null);
   const [topicFilter, setTopicFilter] = useState<string | undefined>(undefined);
   const [isLoadingInitialReport, setIsLoadingInitialReport] = useState(true);
+  const [showCustomSourceDialog, setShowCustomSourceDialog] = useState(false);
 
   // Fetch the most recent report on mount
   useEffect(() => {
@@ -79,6 +88,21 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   // Handle back navigation from manage account
   const handleBackFromAccount = () => {
     setShowManageAccount(false);
+  };
+
+  // Handle add news source click (tracking)
+  const handleAddNewsSource = async () => {
+    setShowCustomSourceDialog(true);
+    try {
+      await fetch('/api/track/feature-interest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ featureName: 'custom_news_source' }),
+      });
+    } catch (error) {
+      console.error('Failed to track feature interest:', error);
+    }
   };
 
   // Handle add report options
@@ -146,6 +170,14 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
                 >
                   <Plus className="w-4 h-4 mr-2" />
                   Add Reports
+                </DropdownMenuItem>
+                
+                <DropdownMenuItem 
+                  onClick={handleAddNewsSource}
+                  className="cursor-pointer"
+                >
+                  <Rss className="w-4 h-4 mr-2" />
+                  + Add News Source
                 </DropdownMenuItem>
                 
                 <DropdownMenuSeparator />
@@ -227,6 +259,26 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
         open={showAddReportDialog} 
         onOpenChange={setShowAddReportDialog}
       />
+
+      {/* Custom Source Coming Soon Dialog */}
+      <Dialog open={showCustomSourceDialog} onOpenChange={setShowCustomSourceDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Coming Soon</DialogTitle>
+            <DialogDescription className="pt-2">
+              Custom sources aren't yet available but we're working on it and will let you know when they are.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end pt-4">
+            <Button 
+              onClick={() => setShowCustomSourceDialog(false)}
+              className="bg-[#1F6FEB] hover:bg-[#1557c0] text-white rounded-full px-6"
+            >
+              Got it
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Floating Notification Bell - Bottom Right */}
       {showNotificationBell && (
