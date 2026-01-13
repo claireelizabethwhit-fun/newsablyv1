@@ -48,7 +48,7 @@ export function TrendingThemesCard({
       </div>
 
       {/* Word Cloud */}
-      <div className="bg-gradient-to-br from-[#F8FAFC] to-[#EEF2FF] rounded-[16px] p-6 aspect-square flex flex-wrap items-center justify-center gap-x-4 gap-y-3 content-center">
+      <div className="bg-gradient-to-br from-[#F8FAFC] to-[#EEF2FF] rounded-[16px] p-5 min-h-[120px] flex flex-wrap items-center justify-center gap-x-3 gap-y-2 content-center">
         {themes.map((theme, index) => {
           const color = theme.color || brandColors[index % brandColors.length];
           
