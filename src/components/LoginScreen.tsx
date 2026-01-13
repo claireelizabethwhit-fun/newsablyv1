@@ -34,7 +34,7 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
       <div className="flex-1 flex flex-col items-center justify-center px-6 relative z-10">
         <div className="w-full max-w-md space-y-8 animate-fadeIn">
           <div className="text-center space-y-6">
-            <div className="w-20 h-20 bg-gradient-to-br from-[#1F6FEB] to-[#0EA5E9] rounded-3xl flex items-center justify-center shadow-lg shadow-[#1F6FEB]/30 mx-auto">
+            <div className="w-20 h-20 bg-[#1F6FEB] rounded-3xl flex items-center justify-center shadow-lg shadow-[#1F6FEB]/30 mx-auto">
               <Newspaper className="w-10 h-10 text-white" />
             </div>
             
@@ -91,7 +91,7 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
             <Button
               type="submit"
               disabled={!canSubmit || isLoading}
-              className="w-full h-14 bg-gradient-to-r from-[#1F6FEB] to-[#0EA5E9] hover:from-[#1a5fd4] hover:to-[#0d94d3] text-white rounded-2xl text-lg font-medium shadow-lg shadow-[#1F6FEB]/30 transition-all disabled:opacity-50"
+              className="w-full h-14 bg-[#1F6FEB] hover:bg-[#1a5fd4] text-white rounded-2xl text-lg font-medium shadow-lg shadow-[#1F6FEB]/30 transition-all disabled:opacity-50"
             >
               {isLoading ? 'Signing in...' : 'Log In'}
             </Button>
@@ -112,7 +112,7 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
             type="button"
             onClick={onTryFree}
             variant="outline"
-            className="w-full h-14 border-2 border-[#1F6FEB] text-[#1F6FEB] hover:bg-[#1F6FEB]/5 rounded-2xl text-lg font-medium transition-all"
+            className="w-full h-14 border-2 border-[#2DD4BF] text-[#2DD4BF] hover:bg-[#2DD4BF] hover:text-white rounded-2xl text-lg font-medium transition-all"
           >
             Try Newsably for Free
           </Button>
