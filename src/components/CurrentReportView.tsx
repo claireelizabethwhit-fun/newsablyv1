@@ -180,7 +180,7 @@ export function CurrentReportView({ onViewInsights }: CurrentReportViewProps) {
         <KeyPointsCard 
           points={weeklyKeyPoints}
           actionLabel="Get Details"
-          onAction={() => onViewInsights?.(1)}
+          onAction={() => onViewInsights?.(3)}
         />
 
         {/* Trending Themes Card */}
