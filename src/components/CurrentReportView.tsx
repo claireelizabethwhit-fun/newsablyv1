@@ -31,34 +31,12 @@ const calculateWeight = (count: number, maxCount: number): number => {
   return 1;
 };
 
-// Mock data for what's changed (will be replaced with real data later)
-const recentChanges = [
-  {
-    metric: 'Daily Active Users',
-    before: '12.5K',
-    after: '18.2K',
-    changeType: 'increase' as const,
-    impact: 'Mobile app redesign led to 45% increase in DAU. Users are spending more time in-app and engaging with new features.'
-  },
-  {
-    metric: 'Customer Support Tickets',
-    before: '340/week',
-    after: '195/week',
-    changeType: 'decrease' as const,
-    impact: 'Improved documentation and in-app help center reduced support volume. Self-service adoption up 60%.'
-  },
-  {
-    metric: 'Enterprise Conversion Rate',
-    before: '8.2%',
-    after: '6.7%',
-    changeType: 'decrease' as const,
-    impact: 'Pricing changes may have impacted enterprise conversions. Consider A/B testing alternative pricing tiers.'
-  }
-];
-
 export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentReportViewProps) {
   const [themes, setThemes] = useState<Theme[]>([]);
   const [keyTakeaways, setKeyTakeaways] = useState<string[]>([]);
+  const [whatChanged, setWhatChanged] = useState<string[]>([]);
+  const [whyItMatters, setWhyItMatters] = useState<string[]>([]);
+  const [recommendedActions, setRecommendedActions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   const reportDate = new Date().toLocaleDateString('en-US', { 
@@ -92,6 +70,15 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
           const insightsData = await insightsResponse.json();
           if (insightsData.keyTakeaways) {
             setKeyTakeaways(insightsData.keyTakeaways);
+          }
+          if (insightsData.whatChanged) {
+            setWhatChanged(insightsData.whatChanged);
+          }
+          if (insightsData.whyItMatters) {
+            setWhyItMatters(insightsData.whyItMatters);
+          }
+          if (insightsData.recommendedActions) {
+            setRecommendedActions(insightsData.recommendedActions);
           }
         }
       } catch (error) {
@@ -149,7 +136,11 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
         )}
 
         {/* What's Changed Card */}
-        <WhatsChangedCard changes={recentChanges} />
+        <WhatsChangedCard 
+          whatChanged={whatChanged}
+          whyItMatters={whyItMatters}
+          recommendedActions={recommendedActions}
+        />
       </div>
     </div>
   );

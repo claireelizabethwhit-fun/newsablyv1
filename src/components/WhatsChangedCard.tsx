@@ -1,85 +1,81 @@
-import { ArrowRight, TrendingUp, TrendingDown, Minus } from 'lucide-react';
-
-export type ChangeType = 'increase' | 'decrease' | 'neutral';
-
-export interface ChangeItem {
-  metric: string;
-  before: string;
-  after: string;
-  changeType: ChangeType;
-  impact: string;
-}
+import { Lightbulb, AlertCircle, CheckCircle } from 'lucide-react';
 
 export interface WhatsChangedCardProps {
-  title?: string;
-  changes: ChangeItem[];
-  dateRange?: string;
+  whatChanged?: string[];
+  whyItMatters?: string[];
+  recommendedActions?: string[];
 }
 
-const changeConfig = {
-  increase: {
-    icon: TrendingUp,
-    color: '#2DD4BF',
-    bgColor: 'bg-[#2DD4BF]/10',
-    label: 'Up'
-  },
-  decrease: {
-    icon: TrendingDown,
-    color: '#FF6B6B',
-    bgColor: 'bg-[#FF6B6B]/10',
-    label: 'Down'
-  },
-  neutral: {
-    icon: Minus,
-    color: '#64748B',
-    bgColor: 'bg-[#64748B]/10',
-    label: 'Stable'
-  }
-};
+interface SectionProps {
+  title: string;
+  items: string[];
+  icon: React.ReactNode;
+  accentColor: string;
+}
+
+function Section({ title, items, icon, accentColor }: SectionProps) {
+  if (!items || items.length === 0) return null;
+  
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <div style={{ color: accentColor }}>{icon}</div>
+        <h4 className="text-[15px] font-medium text-[#0F172A]">{title}</h4>
+      </div>
+      <div className="bg-[#F8FAFC] rounded-[12px] p-4 ml-6">
+        <ul className="space-y-2.5">
+          {items.map((item, index) => (
+            <li key={index} className="flex items-start gap-2.5">
+              <div 
+                className="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0"
+                style={{ backgroundColor: accentColor }}
+              />
+              <span className="text-sm text-[#334155] leading-relaxed">{item}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
 
 export function WhatsChangedCard({ 
-  title = "What's Changed",
-  changes,
-  dateRange = 'Last 7 days'
+  whatChanged = [],
+  whyItMatters = [],
+  recommendedActions = []
 }: WhatsChangedCardProps) {
+  const hasContent = whatChanged.length > 0 || whyItMatters.length > 0 || recommendedActions.length > 0;
+  
+  if (!hasContent) return null;
+  
   return (
     <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
-      {/* Header */}
       <div className="mb-5">
-        <h3 className="text-[#0F172A] mb-1.5">{title}</h3>
-        <p className="text-sm text-[#64748B]">{dateRange}</p>
+        <h3 className="text-[#0F172A] text-lg font-medium">Industry Updates</h3>
+        <p className="text-sm text-[#64748B]">Key changes and recommended actions</p>
       </div>
 
-      {/* Changes List */}
       <div className="space-y-5">
-        {changes.map((change, index) => {
-          const config = changeConfig[change.changeType];
-          const Icon = config.icon;
-
-          return (
-            <div key={index} className="space-y-3">
-              {/* Metric Name with dot */}
-              <div className="flex items-center gap-3">
-                <div 
-                  className={`w-2.5 h-2.5 rounded-full`}
-                  style={{ backgroundColor: config.color }}
-                />
-                <span className="text-[15px] text-[#0F172A]">{change.metric}</span>
-              </div>
-
-              {/* Why It Matters */}
-              <div className="bg-[#F8FAFC] rounded-[12px] p-4 ml-5">
-                <p className="text-xs text-[#64748B] mb-1.5">Why it matters</p>
-                <p className="text-sm text-[#0F172A] leading-relaxed">{change.impact}</p>
-              </div>
-
-              {/* Divider (except for last item) */}
-              {index < changes.length - 1 && (
-                <div className="border-t border-[#E2E8F0] pt-2" />
-              )}
-            </div>
-          );
-        })}
+        <Section 
+          title="What changed"
+          items={whatChanged}
+          icon={<AlertCircle className="w-4 h-4" />}
+          accentColor="#1F6FEB"
+        />
+        
+        <Section 
+          title="Why it matters"
+          items={whyItMatters}
+          icon={<Lightbulb className="w-4 h-4" />}
+          accentColor="#2DD4BF"
+        />
+        
+        <Section 
+          title="Recommended actions"
+          items={recommendedActions}
+          icon={<CheckCircle className="w-4 h-4" />}
+          accentColor="#FF6B6B"
+        />
       </div>
     </div>
   );
