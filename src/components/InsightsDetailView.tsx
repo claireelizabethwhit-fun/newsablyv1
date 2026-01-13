@@ -1,76 +1,66 @@
-import { InsightCard, InsightType } from './InsightCard';
-import { ArrowLeft } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { Button } from './ui/button';
 
-interface Insight {
-  id: string;
-  type: InsightType;
+interface ArticleSummary {
+  id: number;
+  sourceRunId: number;
+  sourceName: string | null;
   title: string;
-  description: string;
-  metadata?: string;
-  actionLabel?: string;
+  summary: string;
+  url: string;
+  publishedAt: string | null;
+  topics: string[];
+  relevanceScore: number | null;
+  selectionReason: string | null;
+  createdAt: string;
 }
 
 export interface InsightsDetailViewProps {
+  reportId: number;
   onBack: () => void;
 }
 
-// Mock data for insights
-const currentInsights: Insight[] = [
-  {
-    id: '1',
-    type: 'trend',
-    title: 'AI-Powered Features Gaining Traction',
-    description: 'Products with AI-driven personalization are seeing 40% higher engagement rates. Users expect intelligent recommendations and adaptive interfaces.',
-    metadata: '2 hours ago',
-    actionLabel: 'Read More'
-  },
-  {
-    id: '2',
-    type: 'alert',
-    title: 'Rising Customer Churn in Enterprise Segment',
-    description: 'Enterprise accounts show a 15% increase in churn this quarter. Primary concerns include onboarding complexity and lack of dedicated support.',
-    metadata: '4 hours ago',
-    actionLabel: 'View Details'
-  },
-  {
-    id: '3',
-    type: 'opportunity',
-    title: 'Mobile-First Approach Shows Promise',
-    description: 'Mobile usage has increased by 60% YoY. Consider prioritizing mobile features and responsive design improvements for Q1.',
-    metadata: '6 hours ago',
-    actionLabel: 'Explore'
-  },
-  {
-    id: '4',
-    type: 'metric',
-    title: 'User Activation Rate Improves',
-    description: 'New user activation increased from 45% to 62% after streamlining the onboarding flow. Users complete setup 3x faster on average.',
-    metadata: 'Yesterday',
-    actionLabel: 'See Analytics'
-  },
-  {
-    id: '5',
-    type: 'insight',
-    title: 'Integration Ecosystem Drives Retention',
-    description: 'Users with 3+ active integrations have 85% higher retention. Focus on building partnerships and expanding integration marketplace.',
-    metadata: 'Yesterday',
-    actionLabel: 'Learn More'
-  },
-  {
-    id: '6',
-    type: 'highlight',
-    title: 'Collaboration Features Most Requested',
-    description: 'Real-time collaboration and team workspaces are the #1 feature request. 78% of survey respondents want better team collaboration tools.',
-    metadata: '2 days ago',
-    actionLabel: 'View Feedback'
-  }
-];
+export function InsightsDetailView({ reportId, onBack }: InsightsDetailViewProps) {
+  const [summaries, setSummaries] = useState<ArticleSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-export function InsightsDetailView({ onBack }: InsightsDetailViewProps) {
+  useEffect(() => {
+    const fetchSummaries = async () => {
+      setLoading(true);
+      setError(null);
+      
+      try {
+        const response = await fetch(`/api/reports/${reportId}/summaries`, {
+          credentials: 'include',
+        });
+        
+        if (!response.ok) {
+          if (response.status === 401) {
+            throw new Error('Please log in to view summaries');
+          }
+          throw new Error('Failed to load summaries');
+        }
+        
+        const data = await response.json();
+        setSummaries(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load summaries');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchSummaries();
+  }, [reportId]);
+
+  const handleReadMore = (url: string) => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <div className="px-4 lg:px-5 pt-6">
-      {/* Header with Back Button */}
       <div className="mb-6">
         <Button
           variant="ghost"
@@ -84,24 +74,80 @@ export function InsightsDetailView({ onBack }: InsightsDetailViewProps) {
         
         <h2 className="text-[#0F172A] mb-2">Detailed Insights</h2>
         <p className="text-[#64748B]">
-          {currentInsights.length} article {currentInsights.length === 1 ? 'summary' : 'summaries'}
+          {loading ? 'Loading...' : `${summaries.length} article ${summaries.length === 1 ? 'summary' : 'summaries'}`}
         </p>
       </div>
 
-      {/* Insights List */}
-      <div className="space-y-4">
-        {currentInsights.map((insight) => (
-          <InsightCard
-            key={insight.id}
-            type={insight.type}
-            title={insight.title}
-            description={insight.description}
-            metadata={insight.metadata}
-            actionLabel={insight.actionLabel}
-            onAction={() => console.log(`Action clicked for ${insight.id}`)}
-          />
-        ))}
-      </div>
+      {loading ? (
+        <div className="space-y-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="bg-white rounded-2xl p-5 shadow-sm animate-pulse">
+              <div className="h-5 bg-gray-200 rounded w-3/4 mb-3"></div>
+              <div className="h-4 bg-gray-200 rounded w-full mb-2"></div>
+              <div className="h-4 bg-gray-200 rounded w-5/6"></div>
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div className="bg-white rounded-2xl p-6 shadow-sm text-center">
+          <p className="text-[#EF4444] mb-4">{error}</p>
+          <Button onClick={() => window.location.reload()} variant="outline">
+            Try Again
+          </Button>
+        </div>
+      ) : summaries.length === 0 ? (
+        <div className="bg-white rounded-2xl p-6 shadow-sm text-center">
+          <p className="text-[#64748B]">No article summaries found for this report.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {summaries.map((summary) => (
+            <div 
+              key={summary.id} 
+              className="bg-white rounded-2xl p-5 shadow-sm border border-[#E2E8F0] hover:shadow-md transition-shadow"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-2">
+                    {summary.sourceName && (
+                      <span className="text-xs font-medium text-[#1F6FEB] bg-[#1F6FEB]/10 px-2 py-1 rounded-full">
+                        {summary.sourceName}
+                      </span>
+                    )}
+                    {summary.publishedAt && (
+                      <span className="text-xs text-[#94A3B8]">
+                        {new Date(summary.publishedAt).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric'
+                        })}
+                      </span>
+                    )}
+                  </div>
+                  
+                  <h3 className="text-[#0F172A] font-medium text-lg mb-2 leading-snug">
+                    {summary.title}
+                  </h3>
+                  
+                  <p className="text-[#64748B] text-sm leading-relaxed mb-4">
+                    {summary.summary}
+                  </p>
+                  
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleReadMore(summary.url)}
+                    className="text-[#1F6FEB] hover:bg-[#1F6FEB]/10 -ml-3 group"
+                  >
+                    Read More
+                    <ExternalLink className="w-3.5 h-3.5 ml-1.5 opacity-70 group-hover:opacity-100" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

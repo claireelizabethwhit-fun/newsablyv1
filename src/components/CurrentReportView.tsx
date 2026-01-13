@@ -16,7 +16,7 @@ interface Insight {
 }
 
 export interface CurrentReportViewProps {
-  onViewInsights?: () => void;
+  onViewInsights?: (reportId?: number) => void;
 }
 
 // Mock data for the current report
@@ -180,7 +180,7 @@ export function CurrentReportView({ onViewInsights }: CurrentReportViewProps) {
         <KeyPointsCard 
           points={weeklyKeyPoints}
           actionLabel="Get Details"
-          onAction={onViewInsights}
+          onAction={() => onViewInsights?.(1)}
         />
 
         {/* Trending Themes Card */}

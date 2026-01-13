@@ -25,9 +25,13 @@ export function ReportScreen() {
   const [showAddReportDialog, setShowAddReportDialog] = useState(false);
   const [showNotificationBell, setShowNotificationBell] = useState(true);
   const [notificationPopoverOpen, setNotificationPopoverOpen] = useState(false);
+  const [currentReportId, setCurrentReportId] = useState<number>(1);
 
   // Handle navigation to insights detail view
-  const handleViewInsights = () => {
+  const handleViewInsights = (reportId?: number) => {
+    if (reportId) {
+      setCurrentReportId(reportId);
+    }
     setShowInsightsDetail(true);
   };
 
@@ -137,7 +141,7 @@ export function ReportScreen() {
         {showManageAccount ? (
           <ManageAccountView onBack={handleBackFromAccount} />
         ) : showInsightsDetail ? (
-          <InsightsDetailView onBack={handleBackToReport} />
+          <InsightsDetailView reportId={currentReportId} onBack={handleBackToReport} />
         ) : (
           <>
             {activeTab === 'current' ? (
