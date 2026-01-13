@@ -35,7 +35,7 @@ const getFontWeight = (weight: number): number => {
 
 export function TrendingThemesCard({ 
   themes, 
-  title = 'Trending Themes',
+  title = 'Trending Topics',
   subtitle = 'Top topics across product management this week',
   onTopicClick
 }: TrendingThemesCardProps) {
