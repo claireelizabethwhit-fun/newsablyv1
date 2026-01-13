@@ -5,6 +5,13 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Switch } from './ui/switch';
 import { toast } from 'sonner';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from './ui/dialog';
 
 export interface ManageAccountViewProps {
   onBack: () => void;
@@ -20,10 +27,36 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
   const [loadingPassword, setLoadingPassword] = useState(false);
   const [loadingUser, setLoadingUser] = useState(true);
   
-  const [dailyReports, setDailyReports] = useState(true);
-  const [weeklyDigest, setWeeklyDigest] = useState(true);
+  const [dailyReports, setDailyReports] = useState(false);
+  const [weeklyDigest, setWeeklyDigest] = useState(false);
   const [breakingNews, setBreakingNews] = useState(false);
-  const [productUpdates, setProductUpdates] = useState(true);
+  const [productUpdates, setProductUpdates] = useState(false);
+  const [showNotificationDialog, setShowNotificationDialog] = useState(false);
+  const [selectedNotification, setSelectedNotification] = useState('');
+
+  const notificationDisplayMap: Record<string, string> = {
+    'daily_reports': 'Daily Reports',
+    'weekly_digest': 'Weekly Digests',
+    'breaking_news_alerts': 'Breaking News Alerts',
+    'product_updates': 'Product Updates',
+  };
+
+  const handleNotificationToggle = async (featureName: string, setter: (value: boolean) => void, currentValue: boolean) => {
+    if (!currentValue) {
+      setSelectedNotification(featureName);
+      setShowNotificationDialog(true);
+      try {
+        await fetch('/api/track/feature-interest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ featureName }),
+        });
+      } catch (error) {
+        console.error('Failed to track feature interest:', error);
+      }
+    }
+  };
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -279,7 +312,7 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
               </div>
               <Switch
                 checked={dailyReports}
-                onCheckedChange={setDailyReports}
+                onCheckedChange={() => handleNotificationToggle('daily_reports', setDailyReports, dailyReports)}
               />
             </div>
             
@@ -290,7 +323,7 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
               </div>
               <Switch
                 checked={weeklyDigest}
-                onCheckedChange={setWeeklyDigest}
+                onCheckedChange={() => handleNotificationToggle('weekly_digest', setWeeklyDigest, weeklyDigest)}
               />
             </div>
             
@@ -301,7 +334,7 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
               </div>
               <Switch
                 checked={breakingNews}
-                onCheckedChange={setBreakingNews}
+                onCheckedChange={() => handleNotificationToggle('breaking_news_alerts', setBreakingNews, breakingNews)}
               />
             </div>
             
@@ -312,12 +345,32 @@ export function ManageAccountView({ onBack }: ManageAccountViewProps) {
               </div>
               <Switch
                 checked={productUpdates}
-                onCheckedChange={setProductUpdates}
+                onCheckedChange={() => handleNotificationToggle('product_updates', setProductUpdates, productUpdates)}
               />
             </div>
           </div>
         </div>
       </div>
+
+      {/* Notification Coming Soon Dialog */}
+      <Dialog open={showNotificationDialog} onOpenChange={setShowNotificationDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Coming Soon</DialogTitle>
+            <DialogDescription className="pt-2">
+              {notificationDisplayMap[selectedNotification]} aren't yet available but we're working on it and will let you know when they are.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end pt-4">
+            <Button 
+              onClick={() => setShowNotificationDialog(false)}
+              className="bg-[#1F6FEB] hover:bg-[#1557c0] text-white rounded-full px-6"
+            >
+              Got it
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

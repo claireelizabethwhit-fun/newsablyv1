@@ -4,6 +4,13 @@ import { WhatsChangedCard } from './WhatsChangedCard';
 import { KeyPointsCard } from './KeyPointsCard';
 import { Calendar, Download } from 'lucide-react';
 import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from './ui/dialog';
 
 interface ReportInsights {
   keyTakeaways: string[];
@@ -40,6 +47,21 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
   const [recommendedActions, setRecommendedActions] = useState<string[]>([]);
   const [reportCreatedAt, setReportCreatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showExportDialog, setShowExportDialog] = useState(false);
+
+  const handleExportClick = async () => {
+    setShowExportDialog(true);
+    try {
+      await fetch('/api/track/feature-interest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ featureName: 'export_report' }),
+      });
+    } catch (error) {
+      console.error('Failed to track feature interest:', error);
+    }
+  };
 
   const formatLongDate = (dateString: string): string => {
     const date = new Date(dateString);
@@ -120,12 +142,33 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
             variant="ghost"
             size="sm"
             className="text-[#1F6FEB] hover:bg-[#1F6FEB]/5 -mr-2"
+            onClick={handleExportClick}
           >
             <Download className="w-4 h-4 mr-2" />
             Export
           </Button>
         </div>
       </div>
+
+      {/* Export Coming Soon Dialog */}
+      <Dialog open={showExportDialog} onOpenChange={setShowExportDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Coming Soon</DialogTitle>
+            <DialogDescription className="pt-2">
+              Exports aren't yet available but we're working on it and will let you know when they are.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end pt-4">
+            <Button 
+              onClick={() => setShowExportDialog(false)}
+              className="bg-[#1F6FEB] hover:bg-[#1557c0] text-white rounded-full px-6"
+            >
+              Got it
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Content Cards */}
       <div className="space-y-5">
