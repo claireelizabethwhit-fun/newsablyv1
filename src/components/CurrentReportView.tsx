@@ -38,13 +38,17 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
   const [whatChanged, setWhatChanged] = useState<string[]>([]);
   const [whyItMatters, setWhyItMatters] = useState<string[]>([]);
   const [recommendedActions, setRecommendedActions] = useState<string[]>([]);
+  const [reportCreatedAt, setReportCreatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const reportDate = new Date().toLocaleDateString('en-US', { 
-    month: 'long', 
-    day: 'numeric', 
-    year: 'numeric' 
-  });
+  const formatLongDate = (dateString: string): string => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    });
+  };
 
   useEffect(() => {
     const fetchData = async () => {
@@ -84,6 +88,9 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
           if (insightsData.recommendedActions) {
             setRecommendedActions(insightsData.recommendedActions);
           }
+          if (insightsData.createdAt) {
+            setReportCreatedAt(insightsData.createdAt);
+          }
         }
       } catch (error) {
         console.error('Error fetching report data:', error);
@@ -103,11 +110,11 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
     <div className="px-4 lg:px-5 pt-6 pb-8">
       {/* Report Header */}
       <div className="mb-6">
-        <h2 className="text-[#0F172A] mb-1 text-[31px] font-medium">Today's Report</h2>
+        <h2 className="text-[#0F172A] mb-1 text-[31px] font-medium">Your News Insights</h2>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-[#64748B]">
             <Calendar className="w-4 h-4" />
-            <span>{reportDate}</span>
+            <span>{reportCreatedAt ? formatLongDate(reportCreatedAt) : 'Loading...'}</span>
           </div>
           <Button
             variant="ghost"
