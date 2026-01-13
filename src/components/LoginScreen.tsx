@@ -108,14 +108,28 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
             </div>
           </div>
 
-          <Button
+          <button
             type="button"
             onClick={onTryFree}
-            variant="outline"
-            className="w-full h-14 border-2 border-[#2DD4BF] text-[#2DD4BF] hover:bg-[#2DD4BF] hover:text-white rounded-2xl text-lg font-medium transition-all"
+            className="w-full h-14 rounded-2xl text-lg font-medium transition-all cursor-pointer outline-none focus:outline-none"
+            style={{
+              border: '2px solid #2DD4BF',
+              backgroundColor: 'transparent',
+              color: '#2DD4BF',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = '#2DD4BF';
+              e.currentTarget.style.borderColor = 'white';
+              e.currentTarget.style.color = 'white';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = 'transparent';
+              e.currentTarget.style.borderColor = '#2DD4BF';
+              e.currentTarget.style.color = '#2DD4BF';
+            }}
           >
             Try Newsably for Free
-          </Button>
+          </button>
 
           <p className="text-center text-[#94A3B8] text-sm">
             Get personalized industry insights and trend analysis
