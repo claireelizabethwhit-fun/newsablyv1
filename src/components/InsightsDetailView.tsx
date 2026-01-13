@@ -1,6 +1,16 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { Button } from './ui/button';
+
+const brandColors = [
+  { bg: 'bg-[#FF6B6B]', hover: 'hover:bg-[#FF5252]' },  // Coral
+  { bg: 'bg-[#22C55E]', hover: 'hover:bg-[#16A34A]' },  // Green
+  { bg: 'bg-[#1F6FEB]', hover: 'hover:bg-[#1A5FD1]' },  // Blue
+];
+
+const getButtonColor = (id: number) => {
+  return brandColors[id % brandColors.length];
+};
 
 interface ArticleSummary {
   id: number;
@@ -134,13 +144,11 @@ export function InsightsDetailView({ reportId, onBack }: InsightsDetailViewProps
                   </p>
                   
                   <Button
-                    variant="ghost"
                     size="sm"
                     onClick={() => handleReadMore(summary.url)}
-                    className="text-[#1F6FEB] hover:bg-[#1F6FEB]/10 -ml-3 group"
+                    className={`${getButtonColor(summary.id).bg} ${getButtonColor(summary.id).hover} text-white rounded-full px-4`}
                   >
                     Read More
-                    <ExternalLink className="w-3.5 h-3.5 ml-1.5 opacity-70 group-hover:opacity-100" />
                   </Button>
                 </div>
               </div>
