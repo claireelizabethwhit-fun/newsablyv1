@@ -3,9 +3,9 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from './ui/button';
 
 const brandColors = [
-  { bg: '#FF6B6B', hover: '#FF5252' },  // Coral
-  { bg: '#22C55E', hover: '#16A34A' },  // Green
-  { bg: '#1F6FEB', hover: '#1A5FD1' },  // Blue
+  { bg: '#FF6B6B', hover: '#E85555' },  // Coral (--coral-accent)
+  { bg: '#2DD4BF', hover: '#26B8A6' },  // Mint (--mint-accent)
+  { bg: '#1F6FEB', hover: '#1A5FD1' },  // Blue (--primary-blue)
 ];
 
 const getButtonColor = (id: number) => {
