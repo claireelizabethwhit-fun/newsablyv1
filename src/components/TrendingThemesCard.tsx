@@ -33,25 +33,6 @@ const getFontWeight = (weight: number): number => {
   return weight >= 4 ? 700 : weight >= 3 ? 600 : 500;
 };
 
-// Generate consistent random offset based on index (seeded randomness)
-const getRandomOffset = (index: number): { marginTop: string; marginLeft: string } => {
-  const offsets = [
-    { marginTop: '0px', marginLeft: '0px' },
-    { marginTop: '8px', marginLeft: '4px' },
-    { marginTop: '-4px', marginLeft: '8px' },
-    { marginTop: '12px', marginLeft: '0px' },
-    { marginTop: '-8px', marginLeft: '12px' },
-    { marginTop: '4px', marginLeft: '-4px' },
-    { marginTop: '-6px', marginLeft: '0px' },
-    { marginTop: '10px', marginLeft: '6px' },
-    { marginTop: '0px', marginLeft: '-8px' },
-    { marginTop: '-10px', marginLeft: '4px' },
-    { marginTop: '6px', marginLeft: '10px' },
-    { marginTop: '-4px', marginLeft: '-6px' },
-  ];
-  return offsets[index % offsets.length];
-};
-
 export function TrendingThemesCard({ 
   themes, 
   title = 'Trending Topics',
@@ -67,22 +48,19 @@ export function TrendingThemesCard({
       </div>
 
       {/* Word Cloud */}
-      <div className="bg-gradient-to-br from-[#F8FAFC] to-[#EEF2FF] rounded-[16px] p-6 py-8 min-h-[180px] flex flex-wrap items-center justify-center gap-x-5 gap-y-1 content-center">
+      <div className="bg-gradient-to-br from-[#F8FAFC] to-[#EEF2FF] rounded-[16px] p-6 min-h-[140px] flex flex-wrap items-center justify-center gap-4 content-center">
         {themes.map((theme, index) => {
           const color = theme.color || brandColors[index % brandColors.length];
-          const offset = getRandomOffset(index);
           
           return (
             <span
               key={index}
-              className="transition-all duration-200 hover:scale-110 cursor-pointer select-none"
+              className="transition-all duration-200 hover:scale-110 cursor-pointer select-none px-1"
               style={{ 
                 color: color,
                 fontSize: getFontSize(theme.weight),
                 fontWeight: getFontWeight(theme.weight),
-                lineHeight: 1.4,
-                marginTop: offset.marginTop,
-                marginLeft: offset.marginLeft,
+                lineHeight: 1.2
               }}
               onClick={() => onTopicClick?.(theme.text)}
             >
