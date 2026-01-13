@@ -1,7 +1,6 @@
 import { InsightCard, InsightType } from './InsightCard';
 import { TrendingThemesCard } from './TrendingThemesCard';
 import { WhatsChangedCard } from './WhatsChangedCard';
-import { BarChartCard } from './BarChartCard';
 import { KeyPointsCard } from './KeyPointsCard';
 import { Calendar, Download } from 'lucide-react';
 import { Button } from './ui/button';
@@ -112,16 +111,6 @@ const recentChanges = [
   }
 ];
 
-// Mock data for bar chart
-const featureAdoptionData = [
-  { label: 'Dashboard', value: 85, color: '#1F6FEB' },
-  { label: 'Analytics', value: 72, color: '#2DD4BF' },
-  { label: 'Reports', value: 68, color: '#FF6B6B' },
-  { label: 'Integrations', value: 54, color: '#8B5CF6' },
-  { label: 'API', value: 41, color: '#F59E0B' },
-  { label: 'Webhooks', value: 28, color: '#EC4899' }
-];
-
 // Mock data for key points
 const weeklyKeyPoints = [
   {
@@ -188,14 +177,6 @@ export function CurrentReportView({ onViewInsights }: CurrentReportViewProps) {
 
         {/* What's Changed Card */}
         <WhatsChangedCard changes={recentChanges} />
-
-        {/* Bar Chart Card */}
-        <BarChartCard 
-          title="Feature Adoption Rates"
-          subtitle="Percentage of active users utilizing each feature"
-          data={featureAdoptionData}
-          yAxisLabel="Adoption %"
-        />
       </div>
     </div>
   );
