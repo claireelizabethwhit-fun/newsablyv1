@@ -104,6 +104,15 @@ export const reportOutputs = pgTable("report_outputs", {
   id: serial("id").primaryKey(),
   reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),
   outputJson: json("output_json").notNull(),
+  sourcesScanned: integer("sources_scanned").default(0),
+  sourceCoverage: real("source_coverage"),
+  executiveSummary: text("executive_summary"),
+  keyTakeaways: json("key_takeaways").$type<string[]>().default([]),
+  whatChanged: json("what_changed").$type<string[]>().default([]),
+  whyItMatters: json("why_it_matters").$type<string[]>().default([]),
+  recommendedActions: json("recommended_actions").$type<string[]>().default([]),
+  reportSummaries: text("report_summaries"),
+  sourcesUsed: json("sources_used").$type<string[]>().default([]),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
