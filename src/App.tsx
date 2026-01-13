@@ -165,6 +165,7 @@ export default function App() {
         onOtherIndustryChange={setOtherIndustry}
         onIndustryDescriptionChange={setIndustryDescription}
         onNext={() => setCurrentStep('interests')}
+        onBack={() => setCurrentStep('login')}
       />
     );
   }

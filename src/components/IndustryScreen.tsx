@@ -11,6 +11,7 @@ interface IndustryScreenProps {
   onOtherIndustryChange: (value: string) => void;
   onIndustryDescriptionChange: (value: string) => void;
   onNext: () => void;
+  onBack: () => void;
 }
 
 const industries = [
@@ -31,7 +32,8 @@ export function IndustryScreen({
   onSelectIndustry,
   onOtherIndustryChange,
   onIndustryDescriptionChange,
-  onNext
+  onNext,
+  onBack
 }: IndustryScreenProps) {
   const canProceed = selectedIndustry !== '' && 
     (selectedIndustry !== 'Other' || otherIndustry.trim() !== '');
@@ -81,7 +83,7 @@ export function IndustryScreen({
         </div>
 
         {/* Navigation */}
-        <div className="pt-8 pb-4">
+        <div className="pt-8 pb-4 space-y-3">
           <Button
             onClick={onNext}
             disabled={!canProceed}
@@ -89,6 +91,13 @@ export function IndustryScreen({
             style={{ fontSize: '22px' }}
           >
             Continue
+          </Button>
+          <Button
+            onClick={onBack}
+            variant="ghost"
+            className="w-full h-12 rounded-full text-[#64748B] hover:bg-white/50 hover:text-[#2DD4BF] transition-all duration-200"
+          >
+            Back
           </Button>
         </div>
       </div>
