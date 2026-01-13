@@ -134,6 +134,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get current user's reports with output data (for Previous Reports view)
+  app.get("/api/reports/with-outputs", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const reports = await storage.getReportsByUser(userId);
+      
+      const reportsWithOutputs = await Promise.all(
+        reports.map(async (report) => {
+          const output = await storage.getReportOutputByReport(report.id);
+          return {
+            id: report.id,
+            createdAt: output?.createdAt || report.createdAt,
+            executiveSummary: output?.executiveSummary || null,
+            keyTakeaways: output?.keyTakeaways || [],
+            status: report.status,
+          };
+        })
+      );
+      
+      // Sort by createdAt descending (most recent first)
+      reportsWithOutputs.sort((a, b) => 
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      
+      res.json(reportsWithOutputs);
+    } catch (error) {
+      console.error("Error fetching reports with outputs:", error);
+      res.status(500).json({ message: "Failed to fetch reports" });
+    }
+  });
+
   // Get single report (only if owned by current user)
   app.get("/api/report/:id", isAuthenticated, async (req, res) => {
     try {
