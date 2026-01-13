@@ -48,18 +48,19 @@ export function TrendingThemesCard({
       </div>
 
       {/* Word Cloud */}
-      <div className="bg-gradient-to-br from-[#F8FAFC] to-[#EEF2FF] rounded-[16px] p-5 min-h-[120px] flex flex-wrap items-center justify-center gap-x-3 gap-y-2 content-center">
+      <div className="bg-gradient-to-br from-[#F8FAFC] to-[#EEF2FF] rounded-[16px] p-6 min-h-[140px] flex flex-wrap items-center justify-center gap-4 content-center">
         {themes.map((theme, index) => {
           const color = theme.color || brandColors[index % brandColors.length];
           
           return (
             <span
               key={index}
-              className="transition-all duration-200 hover:scale-110 cursor-pointer select-none leading-none"
+              className="transition-all duration-200 hover:scale-110 cursor-pointer select-none px-1"
               style={{ 
                 color: color,
                 fontSize: getFontSize(theme.weight),
-                fontWeight: getFontWeight(theme.weight)
+                fontWeight: getFontWeight(theme.weight),
+                lineHeight: 1.2
               }}
               onClick={() => onTopicClick?.(theme.text)}
             >
