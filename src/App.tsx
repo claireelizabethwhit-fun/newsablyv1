@@ -136,6 +136,18 @@ export default function App() {
     setCurrentStep('complete');
   };
 
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } catch (error) {
+      console.error('Logout failed:', error);
+    }
+    setCurrentStep('login');
+  };
+
   if (isCheckingAuth) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-cyan-50/20 flex items-center justify-center">
@@ -227,6 +239,6 @@ export default function App() {
   }
 
   return (
-    <ReportScreen />
+    <ReportScreen onLogout={handleLogout} />
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from './ui/tabs';
-import { FileText, Menu, User, Settings, Plus, ChevronRight } from 'lucide-react';
+import { FileText, Menu, User, Settings, Plus, ChevronRight, LogOut } from 'lucide-react';
 import { CurrentReportView } from './CurrentReportView';
 import { PreviousReportsView } from './PreviousReportsView';
 import { InsightsDetailView } from './InsightsDetailView';
@@ -18,7 +18,11 @@ import {
   DropdownMenuSubContent,
 } from './ui/dropdown-menu';
 
-export function ReportScreen() {
+interface ReportScreenProps {
+  onLogout?: () => void;
+}
+
+export function ReportScreen({ onLogout }: ReportScreenProps) {
   const [activeTab, setActiveTab] = useState('current');
   const [showInsightsDetail, setShowInsightsDetail] = useState(false);
   const [showManageAccount, setShowManageAccount] = useState(false);
@@ -115,6 +119,16 @@ export function ReportScreen() {
                 >
                   <Plus className="w-4 h-4 mr-2" />
                   Add Reports
+                </DropdownMenuItem>
+                
+                <DropdownMenuSeparator />
+                
+                <DropdownMenuItem 
+                  onClick={onLogout}
+                  className="cursor-pointer text-[#FF6B6B]"
+                >
+                  <LogOut className="w-4 h-4 mr-2" />
+                  Log Out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
