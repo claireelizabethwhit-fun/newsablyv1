@@ -3,9 +3,9 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from './ui/button';
 
 const brandColors = [
-  { bg: 'bg-[#FF6B6B]', hover: 'hover:bg-[#FF5252]' },  // Coral
-  { bg: 'bg-[#22C55E]', hover: 'hover:bg-[#16A34A]' },  // Green
-  { bg: 'bg-[#1F6FEB]', hover: 'hover:bg-[#1A5FD1]' },  // Blue
+  { bg: '#FF6B6B', hover: '#FF5252' },  // Coral
+  { bg: '#22C55E', hover: '#16A34A' },  // Green
+  { bg: '#1F6FEB', hover: '#1A5FD1' },  // Blue
 ];
 
 const getButtonColor = (id: number) => {
@@ -143,13 +143,15 @@ export function InsightsDetailView({ reportId, onBack }: InsightsDetailViewProps
                     {summary.summary}
                   </p>
                   
-                  <Button
-                    size="sm"
+                  <button
                     onClick={() => handleReadMore(summary.url)}
-                    className={`${getButtonColor(summary.id).bg} ${getButtonColor(summary.id).hover} text-white rounded-full px-4`}
+                    className="text-white rounded-full px-4 py-1.5 text-sm font-medium transition-colors"
+                    style={{ backgroundColor: getButtonColor(summary.id).bg }}
+                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = getButtonColor(summary.id).hover}
+                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = getButtonColor(summary.id).bg}
                   >
                     Read More
-                  </Button>
+                  </button>
                 </div>
               </div>
             </div>
