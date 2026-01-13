@@ -1,5 +1,3 @@
-import { TrendingUp } from 'lucide-react';
-
 export interface Theme {
   text: string;
   weight: number; // 1-5, where 5 is most important
@@ -10,6 +8,7 @@ export interface TrendingThemesCardProps {
   themes: Theme[];
   title?: string;
   subtitle?: string;
+  onTopicClick?: (topic: string) => void;
 }
 
 // Brand colors and their shades
@@ -37,7 +36,8 @@ const getFontWeight = (weight: number): number => {
 export function TrendingThemesCard({ 
   themes, 
   title = 'Trending Themes',
-  subtitle = 'Top topics across product management this week'
+  subtitle = 'Top topics across product management this week',
+  onTopicClick
 }: TrendingThemesCardProps) {
   return (
     <div className="bg-white rounded-[20px] p-6 border border-[#E2E8F0]">
@@ -61,6 +61,7 @@ export function TrendingThemesCard({
                 fontSize: getFontSize(theme.weight),
                 fontWeight: getFontWeight(theme.weight)
               }}
+              onClick={() => onTopicClick?.(theme.text)}
             >
               {theme.text}
             </span>

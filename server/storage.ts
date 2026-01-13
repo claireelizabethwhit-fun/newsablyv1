@@ -53,7 +53,8 @@ export interface IStorage {
   // Article Summaries
   getArticleSummariesBySourceRun(sourceRunId: number): Promise<ArticleSummary[]>;
   getArticleSummariesByReportRun(reportRunId: number): Promise<ArticleSummary[]>;
-  getArticleSummariesByReport(reportId: number): Promise<ArticleSummary[]>;
+  getArticleSummariesByReport(reportId: number, topicFilter?: string): Promise<ArticleSummary[]>;
+  getTopicFrequenciesByReport(reportId: number): Promise<{ topic: string; count: number }[]>;
   createArticleSummary(summary: InsertArticleSummary): Promise<ArticleSummary>;
   
   // Report Outputs
@@ -212,7 +213,7 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async getArticleSummariesByReport(reportId: number): Promise<ArticleSummary[]> {
+  async getArticleSummariesByReport(reportId: number, topicFilter?: string): Promise<ArticleSummary[]> {
     const runs = await this.getReportRunsByReport(reportId);
     if (runs.length === 0) return [];
     
@@ -221,7 +222,33 @@ export class DatabaseStorage implements IStorage {
       const summaries = await this.getArticleSummariesByReportRun(run.id);
       results.push(...summaries);
     }
+    
+    if (topicFilter) {
+      const normalizedFilter = topicFilter.trim().toLowerCase();
+      return results.filter(summary => 
+        summary.topics && summary.topics.some(topic => topic.trim().toLowerCase() === normalizedFilter)
+      );
+    }
+    
     return results;
+  }
+
+  async getTopicFrequenciesByReport(reportId: number): Promise<{ topic: string; count: number }[]> {
+    const summaries = await this.getArticleSummariesByReport(reportId);
+    const topicCounts: Record<string, number> = {};
+    
+    for (const summary of summaries) {
+      if (summary.topics) {
+        for (const topic of summary.topics) {
+          const normalizedTopic = topic.trim();
+          topicCounts[normalizedTopic] = (topicCounts[normalizedTopic] || 0) + 1;
+        }
+      }
+    }
+    
+    return Object.entries(topicCounts)
+      .map(([topic, count]) => ({ topic, count }))
+      .sort((a, b) => b.count - a.count);
   }
 
   // Report Outputs

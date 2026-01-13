@@ -25,19 +25,25 @@ export function ReportScreen() {
   const [showAddReportDialog, setShowAddReportDialog] = useState(false);
   const [showNotificationBell, setShowNotificationBell] = useState(true);
   const [notificationPopoverOpen, setNotificationPopoverOpen] = useState(false);
-  const [currentReportId, setCurrentReportId] = useState<number>(1);
+  const [currentReportId, setCurrentReportId] = useState<number>(3);
+  const [topicFilter, setTopicFilter] = useState<string | undefined>(undefined);
 
   // Handle navigation to insights detail view
-  const handleViewInsights = (reportId?: number) => {
-    if (reportId) {
-      setCurrentReportId(reportId);
-    }
+  const handleViewInsights = (reportId: number, topicFilter?: string) => {
+    setCurrentReportId(reportId);
+    setTopicFilter(topicFilter);
     setShowInsightsDetail(true);
   };
 
   // Handle back navigation from insights detail
   const handleBackToReport = () => {
     setShowInsightsDetail(false);
+    setTopicFilter(undefined);
+  };
+
+  // Handle clearing the topic filter
+  const handleClearFilter = () => {
+    setTopicFilter(undefined);
   };
 
   // Handle navigation to manage account
@@ -141,11 +147,19 @@ export function ReportScreen() {
         {showManageAccount ? (
           <ManageAccountView onBack={handleBackFromAccount} />
         ) : showInsightsDetail ? (
-          <InsightsDetailView reportId={currentReportId} onBack={handleBackToReport} />
+          <InsightsDetailView 
+            reportId={currentReportId} 
+            topicFilter={topicFilter}
+            onBack={handleBackToReport}
+            onClearFilter={handleClearFilter}
+          />
         ) : (
           <>
             {activeTab === 'current' ? (
-              <CurrentReportView onViewInsights={handleViewInsights} />
+              <CurrentReportView 
+                reportId={currentReportId}
+                onViewInsights={handleViewInsights} 
+              />
             ) : (
               <PreviousReportsView />
             )}

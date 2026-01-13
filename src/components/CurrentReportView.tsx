@@ -1,5 +1,6 @@
+import { useState, useEffect } from 'react';
 import { InsightCard, InsightType } from './InsightCard';
-import { TrendingThemesCard } from './TrendingThemesCard';
+import { TrendingThemesCard, Theme } from './TrendingThemesCard';
 import { WhatsChangedCard } from './WhatsChangedCard';
 import { KeyPointsCard } from './KeyPointsCard';
 import { Calendar, Download } from 'lucide-react';
@@ -15,7 +16,8 @@ interface Insight {
 }
 
 export interface CurrentReportViewProps {
-  onViewInsights?: (reportId?: number) => void;
+  onViewInsights?: (reportId: number, topicFilter?: string) => void;
+  reportId?: number;
 }
 
 // Mock data for the current report
@@ -70,21 +72,15 @@ const currentInsights: Insight[] = [
   }
 ];
 
-// Mock data for trending themes
-const trendingThemes = [
-  { text: 'AI Integration', weight: 5, color: '#1F6FEB' },
-  { text: 'User Experience', weight: 4, color: '#2DD4BF' },
-  { text: 'Mobile-First', weight: 4, color: '#FF6B6B' },
-  { text: 'Analytics', weight: 3, color: '#8B5CF6' },
-  { text: 'Automation', weight: 3, color: '#F59E0B' },
-  { text: 'Collaboration', weight: 5, color: '#EC4899' },
-  { text: 'API Access', weight: 2, color: '#64748B' },
-  { text: 'Security', weight: 3, color: '#1F6FEB' },
-  { text: 'Pricing', weight: 2, color: '#2DD4BF' },
-  { text: 'Onboarding', weight: 4, color: '#FF6B6B' },
-  { text: 'Retention', weight: 3, color: '#8B5CF6' },
-  { text: 'Personalization', weight: 4, color: '#F59E0B' }
-];
+// Function to calculate weight (1-5) based on percentage of total mentions
+const calculateWeight = (count: number, maxCount: number): number => {
+  const percentage = count / maxCount;
+  if (percentage >= 0.8) return 5;
+  if (percentage >= 0.6) return 4;
+  if (percentage >= 0.4) return 3;
+  if (percentage >= 0.2) return 2;
+  return 1;
+};
 
 // Mock data for what's changed
 const recentChanges = [
@@ -135,12 +131,48 @@ const weeklyKeyPoints = [
   }
 ];
 
-export function CurrentReportView({ onViewInsights }: CurrentReportViewProps) {
+export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentReportViewProps) {
+  const [themes, setThemes] = useState<Theme[]>([]);
+  const [loadingTopics, setLoadingTopics] = useState(true);
+
   const reportDate = new Date().toLocaleDateString('en-US', { 
     month: 'long', 
     day: 'numeric', 
     year: 'numeric' 
   });
+
+  useEffect(() => {
+    const fetchTopics = async () => {
+      try {
+        const response = await fetch(`/api/reports/${reportId}/topics`, {
+          credentials: 'include',
+        });
+        
+        if (response.ok) {
+          const topicsData: { topic: string; count: number }[] = await response.json();
+          
+          if (topicsData.length > 0) {
+            const maxCount = Math.max(...topicsData.map(t => t.count));
+            const convertedThemes: Theme[] = topicsData.map(t => ({
+              text: t.topic,
+              weight: calculateWeight(t.count, maxCount),
+            }));
+            setThemes(convertedThemes);
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching topics:', error);
+      } finally {
+        setLoadingTopics(false);
+      }
+    };
+
+    fetchTopics();
+  }, [reportId]);
+
+  const handleTopicClick = (topic: string) => {
+    onViewInsights?.(reportId, topic);
+  };
 
   return (
     <div className="px-4 lg:px-5 pt-6 pb-8">
@@ -169,11 +201,16 @@ export function CurrentReportView({ onViewInsights }: CurrentReportViewProps) {
         <KeyPointsCard 
           points={weeklyKeyPoints}
           actionLabel="Get Details"
-          onAction={() => onViewInsights?.(3)}
+          onAction={() => onViewInsights?.(reportId)}
         />
 
         {/* Trending Themes Card */}
-        <TrendingThemesCard themes={trendingThemes} />
+        {themes.length > 0 && (
+          <TrendingThemesCard 
+            themes={themes} 
+            onTopicClick={handleTopicClick}
+          />
+        )}
 
         {/* What's Changed Card */}
         <WhatsChangedCard changes={recentChanges} />

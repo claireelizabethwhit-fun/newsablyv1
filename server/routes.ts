@@ -208,6 +208,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const reportId = parseInt(req.params.reportId);
+      const topicFilter = req.query.topic as string | undefined;
       const report = await storage.getReport(reportId);
       
       if (!report) {
@@ -218,11 +219,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      const summaries = await storage.getArticleSummariesByReport(reportId);
+      const summaries = await storage.getArticleSummariesByReport(reportId, topicFilter);
       res.json(summaries);
     } catch (error) {
       console.error("Error fetching summaries:", error);
       res.status(500).json({ message: "Failed to fetch summaries" });
+    }
+  });
+
+  // Get topic frequencies for a specific report (Protected)
+  app.get("/api/reports/:reportId/topics", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const reportId = parseInt(req.params.reportId);
+      const report = await storage.getReport(reportId);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      
+      if (report.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const topics = await storage.getTopicFrequenciesByReport(reportId);
+      res.json(topics);
+    } catch (error) {
+      console.error("Error fetching topics:", error);
+      res.status(500).json({ message: "Failed to fetch topics" });
     }
   });
   

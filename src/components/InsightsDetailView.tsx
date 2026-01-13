@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { Button } from './ui/button';
 
 const brandColors = [
@@ -28,10 +28,12 @@ interface ArticleSummary {
 
 export interface InsightsDetailViewProps {
   reportId: number;
+  topicFilter?: string;
   onBack: () => void;
+  onClearFilter?: () => void;
 }
 
-export function InsightsDetailView({ reportId, onBack }: InsightsDetailViewProps) {
+export function InsightsDetailView({ reportId, topicFilter, onBack, onClearFilter }: InsightsDetailViewProps) {
   const [summaries, setSummaries] = useState<ArticleSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +44,11 @@ export function InsightsDetailView({ reportId, onBack }: InsightsDetailViewProps
       setError(null);
       
       try {
-        const response = await fetch(`/api/reports/${reportId}/summaries`, {
+        const url = topicFilter 
+          ? `/api/reports/${reportId}/summaries?topic=${encodeURIComponent(topicFilter)}`
+          : `/api/reports/${reportId}/summaries`;
+        
+        const response = await fetch(url, {
           credentials: 'include',
         });
         
@@ -63,7 +69,7 @@ export function InsightsDetailView({ reportId, onBack }: InsightsDetailViewProps
     };
 
     fetchSummaries();
-  }, [reportId]);
+  }, [reportId, topicFilter]);
 
   const handleReadMore = (url: string) => {
     window.open(url, '_blank', 'noopener,noreferrer');
@@ -87,6 +93,26 @@ export function InsightsDetailView({ reportId, onBack }: InsightsDetailViewProps
           {loading ? 'Loading...' : `${summaries.length} article ${summaries.length === 1 ? 'summary' : 'summaries'}`}
         </p>
       </div>
+
+      {/* Filter Banner */}
+      {topicFilter && (
+        <div className="mb-4 bg-[#1F6FEB]/10 border border-[#1F6FEB]/20 rounded-xl p-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-[#1F6FEB]">
+              Showing articles about <span className="font-semibold">"{topicFilter}"</span>
+            </span>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onClearFilter}
+            className="text-[#1F6FEB] hover:bg-[#1F6FEB]/10 flex items-center gap-1"
+          >
+            <X className="w-4 h-4" />
+            Remove Filter
+          </Button>
+        </div>
+      )}
 
       {loading ? (
         <div className="space-y-4">
