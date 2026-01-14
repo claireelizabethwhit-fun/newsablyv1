@@ -1,0 +1,384 @@
+openapi: 3.1.0
+info:
+  title: Newsably Tools API
+  description: API endpoints for Newsably news scraping and discovery agents
+  version: 1.0.0
+
+servers:
+  - url: https://newsably--newsablyCW.replit.app/api/tools
+    description: Production server
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: Bearer token authentication using TOOL_SECRET
+
+  schemas:
+    BaseResponse:
+      type: object
+      required:
+        - schema_version
+        - warnings
+        - errors
+      properties:
+        schema_version:
+          type: string
+          enum: ["v1"]
+          description: Schema version identifier
+        warnings:
+          type: array
+          items:
+            type: string
+          description: Non-fatal warnings during processing
+        errors:
+          type: array
+          items:
+            type: string
+          description: Fatal errors that prevented completion
+
+    DiscoverSourceEndpointsRequest:
+      type: object
+      required:
+        - source_id
+      properties:
+        source_id:
+          type: integer
+          description: ID of the source to discover endpoints for
+
+    DiscoverSourceEndpointsResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponse'
+        - type: object
+          properties:
+            rss_feeds:
+              type: array
+              items:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  title:
+                    type: string
+            sitemaps:
+              type: array
+              items:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  type:
+                    type: string
+                    enum: ["news", "index", "articles"]
+
+    FetchFeedItemsRequest:
+      type: object
+      required:
+        - feed_url
+      properties:
+        feed_url:
+          type: string
+          format: uri
+          description: URL of the RSS/Atom feed to fetch
+        limit:
+          type: integer
+          default: 50
+          description: Maximum number of items to return
+
+    FetchFeedItemsResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponse'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  title:
+                    type: string
+                  url:
+                    type: string
+                    format: uri
+                  published_at:
+                    type: string
+                    format: date-time
+                  description:
+                    type: string
+
+    FetchSitemapUrlsRequest:
+      type: object
+      required:
+        - sitemap_url
+      properties:
+        sitemap_url:
+          type: string
+          format: uri
+          description: URL of the sitemap to parse
+        limit:
+          type: integer
+          default: 100
+          description: Maximum number of URLs to return
+
+    FetchSitemapUrlsResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponse'
+        - type: object
+          properties:
+            urls:
+              type: array
+              items:
+                type: object
+                properties:
+                  loc:
+                    type: string
+                    format: uri
+                  lastmod:
+                    type: string
+                    format: date-time
+                  priority:
+                    type: number
+
+    DiscoverHomepageArticlesRequest:
+      type: object
+      required:
+        - homepage_url
+      properties:
+        homepage_url:
+          type: string
+          format: uri
+          description: URL of the homepage to scrape for article links
+        allowed_domains:
+          type: array
+          items:
+            type: string
+          description: Domains to allow when extracting links
+
+    DiscoverHomepageArticlesResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponse'
+        - type: object
+          properties:
+            articles:
+              type: array
+              items:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  title:
+                    type: string
+                  section:
+                    type: string
+
+    FetchArticleRequest:
+      type: object
+      required:
+        - article_url
+      properties:
+        article_url:
+          type: string
+          format: uri
+          description: URL of the article to fetch and parse
+
+    FetchArticleResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponse'
+        - type: object
+          properties:
+            article:
+              type: object
+              properties:
+                url:
+                  type: string
+                  format: uri
+                title:
+                  type: string
+                author:
+                  type: string
+                published_at:
+                  type: string
+                  format: date-time
+                content:
+                  type: string
+                  description: Full article text content
+                summary:
+                  type: string
+                  description: AI-generated summary
+
+    FetchArticlesBatchRequest:
+      type: object
+      required:
+        - article_urls
+      properties:
+        article_urls:
+          type: array
+          items:
+            type: string
+            format: uri
+          description: List of article URLs to fetch
+          maxItems: 10
+
+    FetchArticlesBatchResponse:
+      allOf:
+        - $ref: '#/components/schemas/BaseResponse'
+        - type: object
+          properties:
+            articles:
+              type: array
+              items:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  title:
+                    type: string
+                  author:
+                    type: string
+                  published_at:
+                    type: string
+                    format: date-time
+                  content:
+                    type: string
+                  summary:
+                    type: string
+                  status:
+                    type: string
+                    enum: ["success", "failed"]
+                  error:
+                    type: string
+
+security:
+  - BearerAuth: []
+
+paths:
+  /discover_source_endpoints:
+    post:
+      operationId: discover_source_endpoints
+      summary: Discover RSS feeds and sitemaps for a news source
+      description: Analyzes a news source to find available RSS feeds and sitemap URLs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoverSourceEndpointsRequest'
+      responses:
+        '200':
+          description: Successfully discovered endpoints
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverSourceEndpointsResponse'
+        '401':
+          description: Unauthorized - invalid or missing Bearer token
+
+  /fetch_feed_items:
+    post:
+      operationId: fetch_feed_items
+      summary: Fetch items from an RSS or Atom feed
+      description: Retrieves and parses items from an RSS or Atom feed URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FetchFeedItemsRequest'
+      responses:
+        '200':
+          description: Successfully fetched feed items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FetchFeedItemsResponse'
+        '401':
+          description: Unauthorized - invalid or missing Bearer token
+
+  /fetch_sitemap_urls:
+    post:
+      operationId: fetch_sitemap_urls
+      summary: Fetch URLs from a sitemap
+      description: Retrieves and parses URLs from an XML sitemap
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FetchSitemapUrlsRequest'
+      responses:
+        '200':
+          description: Successfully fetched sitemap URLs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FetchSitemapUrlsResponse'
+        '401':
+          description: Unauthorized - invalid or missing Bearer token
+
+  /discover_homepage_articles:
+    post:
+      operationId: discover_homepage_articles
+      summary: Discover article links from a homepage
+      description: Scrapes a news homepage to extract article links
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscoverHomepageArticlesRequest'
+      responses:
+        '200':
+          description: Successfully discovered articles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoverHomepageArticlesResponse'
+        '401':
+          description: Unauthorized - invalid or missing Bearer token
+
+  /fetch_article:
+    post:
+      operationId: fetch_article
+      summary: Fetch and parse a single article
+      description: Retrieves an article URL, extracts content, and generates a summary
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FetchArticleRequest'
+      responses:
+        '200':
+          description: Successfully fetched article
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FetchArticleResponse'
+        '401':
+          description: Unauthorized - invalid or missing Bearer token
+
+  /fetch_articles_batch:
+    post:
+      operationId: fetch_articles_batch
+      summary: Fetch and parse multiple articles
+      description: Retrieves multiple articles in batch, extracts content, and generates summaries
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FetchArticlesBatchRequest'
+      responses:
+        '200':
+          description: Successfully fetched articles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FetchArticlesBatchResponse'
+        '401':
+          description: Unauthorized - invalid or missing Bearer token
