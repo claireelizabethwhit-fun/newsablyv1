@@ -52,6 +52,7 @@ export interface IStorage {
   updateReportRunStatus(id: number, status: string): Promise<void>;
   
   // Source Runs
+  getSourceRun(id: number): Promise<SourceRun | undefined>;
   getSourceRunsByReportRun(reportRunId: number): Promise<SourceRun[]>;
   createSourceRun(run: InsertSourceRun): Promise<SourceRun>;
   updateSourceRun(id: number, updates: Partial<InsertSourceRun>): Promise<void>;
@@ -216,6 +217,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Source Runs
+  async getSourceRun(id: number): Promise<SourceRun | undefined> {
+    const [run] = await db.select().from(sourceRuns).where(eq(sourceRuns.id, id));
+    return run || undefined;
+  }
+
   async getSourceRunsByReportRun(reportRunId: number): Promise<SourceRun[]> {
     return db.select().from(sourceRuns).where(eq(sourceRuns.reportRunId, reportRunId));
   }

@@ -4,6 +4,7 @@ import bcrypt from "bcrypt";
 import { storage } from "./storage";
 import { isAuthenticated, getCurrentUserId, toolAuth } from "./auth";
 import toolsRouter from "./tools-router";
+import { runReportOrchestration } from "./orchestration";
 
 const SALT_ROUNDS = 10;
 
@@ -630,6 +631,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         report_id: report.id,
         run_id: reportRun.id,
         status: "running",
+      });
+
+      runReportOrchestration(report.id, reportRun.id).catch(err => {
+        console.error("Background orchestration failed:", err);
       });
     } catch (error) {
       console.error("Error creating report:", error);
