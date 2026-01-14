@@ -37,6 +37,14 @@ export const sources = pgTable("sources", {
   isActive: boolean("is_active").default(true).notNull(),
 });
 
+// Source-Industry mappings table - maps sources to industries with anchor/specialist status
+export const sourceIndustryMappings = pgTable("source_industry_mappings", {
+  id: serial("id").primaryKey(),
+  sourceId: integer("source_id").references(() => sources.id).notNull(),
+  industry: varchar("industry", { length: 100 }).notNull(),
+  status: varchar("status", { length: 50 }).notNull(), // 'anchor' or 'specialist'
+});
+
 // Reports table - user-requested reports
 export const reports = pgTable("reports", {
   id: serial("id").primaryKey(),
@@ -231,6 +239,18 @@ export const toolCallsRelations = relations(toolCalls, ({ one }) => ({
   }),
 }));
 
+export const sourcesRelations = relations(sources, ({ many }) => ({
+  industryMappings: many(sourceIndustryMappings),
+  sourceRuns: many(sourceRuns),
+}));
+
+export const sourceIndustryMappingsRelations = relations(sourceIndustryMappings, ({ one }) => ({
+  source: one(sources, {
+    fields: [sourceIndustryMappings.sourceId],
+    references: [sources.id],
+  }),
+}));
+
 // Type exports
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
@@ -238,6 +258,8 @@ export type UserProfile = typeof userProfiles.$inferSelect;
 export type InsertUserProfile = typeof userProfiles.$inferInsert;
 export type Source = typeof sources.$inferSelect;
 export type InsertSource = typeof sources.$inferInsert;
+export type SourceIndustryMapping = typeof sourceIndustryMappings.$inferSelect;
+export type InsertSourceIndustryMapping = typeof sourceIndustryMappings.$inferInsert;
 export type Report = typeof reports.$inferSelect;
 export type InsertReport = typeof reports.$inferInsert;
 export type ReportRun = typeof reportRuns.$inferSelect;
