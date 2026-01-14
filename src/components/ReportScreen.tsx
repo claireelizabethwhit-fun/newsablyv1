@@ -67,7 +67,9 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   useEffect(() => {
     const fetchMostRecentReport = async () => {
       try {
-        const response = await fetch('/api/reports/with-outputs');
+        const response = await fetch('/api/reports/with-outputs', {
+          credentials: 'include'
+        });
         if (response.ok) {
           const reports = await response.json();
           if (reports.length > 0) {

@@ -39,7 +39,9 @@ export function PreviousReportsView({ onSelectReport, currentReportId }: Previou
   useEffect(() => {
     const fetchReports = async () => {
       try {
-        const response = await fetch('/api/reports/with-outputs');
+        const response = await fetch('/api/reports/with-outputs', {
+          credentials: 'include'
+        });
         if (!response.ok) {
           throw new Error('Failed to fetch reports');
         }
