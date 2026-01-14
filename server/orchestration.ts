@@ -173,5 +173,10 @@ export async function runReportOrchestration(reportId: number, reportRunId: numb
     console.log(`Report ${reportId} completed successfully`);
   } catch (error) {
     console.error(`Report orchestration failed for report ${reportId}:`, error);
+    
+    await storage.updateReportRunStatus(reportRunId, "failed");
+    await storage.updateReportStatus(reportId, "failed", 
+      error instanceof Error ? error.message : "Unknown error"
+    );
   }
 }
