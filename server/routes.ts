@@ -3,10 +3,14 @@ import { createServer, type Server } from "http";
 import bcrypt from "bcrypt";
 import { storage } from "./storage";
 import { isAuthenticated, getCurrentUserId, toolAuth } from "./auth";
+import toolsRouter from "./tools-router";
 
 const SALT_ROUNDS = 10;
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // ============ Tools Router (Protected by TOOL_SECRET) ============
+  app.use("/api/tools", toolsRouter);
+
   // ============ User Profile Routes (Protected) ============
   
   // Get current user's profile
@@ -591,22 +595,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error tracking feature interest:", error);
       res.status(500).json({ message: "Failed to track interest" });
-    }
-  });
-
-  // ============ Tools Routes (Protected by TOOL_SECRET) ============
-  app.get("/api/tools/sources", toolAuth, async (req, res) => {
-    try {
-      const { industry } = req.query;
-      if (industry && typeof industry === 'string') {
-        const sources = await storage.getSourcesByIndustry(industry);
-        return res.json(sources);
-      }
-      const sources = await storage.getSources();
-      res.json(sources);
-    } catch (error) {
-      console.error("Error fetching sources:", error);
-      res.status(500).json({ error: "Failed to fetch sources" });
     }
   });
 
