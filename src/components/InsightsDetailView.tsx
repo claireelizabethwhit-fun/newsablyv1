@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { ArrowLeft, X } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { ArrowLeft, X, Loader2 } from 'lucide-react';
 import { Button } from './ui/button';
 
 const brandColors = [
@@ -26,6 +26,22 @@ interface ArticleSummary {
   createdAt: string;
 }
 
+interface SourceProgress {
+  name: string;
+  status: string;
+  articleCount: number;
+}
+
+interface SummariesResponse {
+  summaries: ArticleSummary[];
+  progress: {
+    completed: number;
+    total: number;
+    sources: SourceProgress[];
+  };
+  reportStatus: string;
+}
+
 export interface InsightsDetailViewProps {
   reportId: number;
   topicFilter?: string;
@@ -35,14 +51,20 @@ export interface InsightsDetailViewProps {
 
 export function InsightsDetailView({ reportId, topicFilter, onBack, onClearFilter }: InsightsDetailViewProps) {
   const [summaries, setSummaries] = useState<ArticleSummary[]>([]);
+  const [progress, setProgress] = useState<SummariesResponse['progress'] | null>(null);
+  const [reportStatus, setReportStatus] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
+    setLoading(true);
+    setError(null);
+    setSummaries([]);
+    setProgress(null);
+    setReportStatus('');
+    
     const fetchSummaries = async () => {
-      setLoading(true);
-      setError(null);
-      
       try {
         const url = topicFilter 
           ? `/api/reports/${reportId}/summaries?topic=${encodeURIComponent(topicFilter)}`
@@ -59,16 +81,43 @@ export function InsightsDetailView({ reportId, topicFilter, onBack, onClearFilte
           throw new Error('Failed to load summaries');
         }
         
-        const data = await response.json();
-        setSummaries(data);
+        const data: SummariesResponse = await response.json();
+        setSummaries(data.summaries);
+        setProgress(data.progress);
+        setReportStatus(data.reportStatus);
+        setLoading(false);
+        
+        return data.reportStatus;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load summaries');
-      } finally {
         setLoading(false);
+        return 'error';
       }
     };
 
-    fetchSummaries();
+    const startPolling = async () => {
+      const status = await fetchSummaries();
+      
+      if (status === 'running') {
+        pollIntervalRef.current = setInterval(async () => {
+          const newStatus = await fetchSummaries();
+          if (newStatus !== 'running') {
+            if (pollIntervalRef.current) {
+              clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+            }
+          }
+        }, 2000);
+      }
+    };
+
+    startPolling();
+
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+      }
+    };
   }, [reportId, topicFilter]);
 
   const handleReadMore = (url: string) => {
@@ -93,6 +142,42 @@ export function InsightsDetailView({ reportId, topicFilter, onBack, onClearFilte
           {loading ? 'Loading...' : `${summaries.length} article ${summaries.length === 1 ? 'summary' : 'summaries'}`}
         </p>
       </div>
+
+      {/* Progress Banner - shown when report is still running */}
+      {reportStatus === 'running' && progress && (
+        <div className="mb-4 bg-[#1F6FEB]/10 border border-[#1F6FEB]/20 rounded-xl p-4">
+          <div className="flex items-center gap-3 mb-3">
+            <Loader2 className="w-5 h-5 text-[#1F6FEB] animate-spin" />
+            <span className="text-sm font-medium text-[#1F6FEB]">
+              Scanning sources... {progress.completed}/{progress.total} complete
+            </span>
+          </div>
+          <div className="w-full bg-[#E2E8F0] rounded-full h-2 mb-3">
+            <div 
+              className="bg-[#1F6FEB] h-2 rounded-full transition-all duration-300"
+              style={{ width: `${progress.total > 0 ? (progress.completed / progress.total) * 100 : 0}%` }}
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {progress.sources.map((source, idx) => (
+              <span 
+                key={idx}
+                className={`text-xs px-2 py-1 rounded-full ${
+                  source.status === 'ok' 
+                    ? 'bg-[#2DD4BF]/20 text-[#0D9488]' 
+                    : source.status === 'running'
+                    ? 'bg-[#1F6FEB]/20 text-[#1F6FEB]'
+                    : source.status === 'failed'
+                    ? 'bg-[#EF4444]/20 text-[#EF4444]'
+                    : 'bg-[#94A3B8]/20 text-[#64748B]'
+                }`}
+              >
+                {source.name} {source.status === 'ok' && `(${source.articleCount})`}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Filter Banner */}
       {topicFilter && (
@@ -131,7 +216,7 @@ export function InsightsDetailView({ reportId, topicFilter, onBack, onClearFilte
             Try Again
           </Button>
         </div>
-      ) : summaries.length === 0 ? (
+      ) : summaries.length === 0 && reportStatus !== 'running' ? (
         <div className="bg-white rounded-2xl p-6 shadow-sm text-center">
           <p className="text-[#64748B]">No article summaries found for this report.</p>
         </div>

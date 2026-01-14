@@ -220,7 +220,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ============ Article Summaries Routes ============
   
-  // Get article summaries for a specific report (Protected)
+  // Get article summaries for a specific report with source progress (Protected)
   app.get("/api/reports/:reportId/summaries", isAuthenticated, async (req, res) => {
     try {
       const userId = getCurrentUserId(req);
@@ -241,7 +241,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const summaries = await storage.getArticleSummariesByReport(reportId, topicFilter);
-      res.json(summaries);
+      
+      // Get source progress info
+      const reportRuns = await storage.getReportRunsByReport(reportId);
+      const latestRun = reportRuns[0];
+      let sourceProgress = { completed: 0, total: 0, sources: [] as { name: string; status: string; articleCount: number }[] };
+      
+      if (latestRun) {
+        const sourceRuns = await storage.getSourceRunsByReportRun(latestRun.id);
+        const completedSources = sourceRuns.filter(sr => sr.status === "ok" || sr.status === "failed");
+        
+        sourceProgress = {
+          completed: completedSources.length,
+          total: sourceRuns.length,
+          sources: await Promise.all(sourceRuns.map(async (sr) => {
+            const source = await storage.getSource(sr.sourceId);
+            const srSummaries = await storage.getArticleSummariesBySourceRun(sr.id);
+            return {
+              name: source?.name || "Unknown",
+              status: sr.status || "queued",
+              articleCount: srSummaries.length
+            };
+          }))
+        };
+      }
+      
+      res.json({
+        summaries,
+        progress: sourceProgress,
+        reportStatus: report.status
+      });
     } catch (error) {
       console.error("Error fetching summaries:", error);
       res.status(500).json({ message: "Failed to fetch summaries" });
