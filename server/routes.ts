@@ -200,25 +200,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Create a new report for current user
-  app.post("/api/reports", isAuthenticated, async (req, res) => {
-    try {
-      const userId = getCurrentUserId(req);
-      if (!userId) {
-        return res.status(401).json({ message: "Not authenticated" });
-      }
-      
-      const report = await storage.createReport({
-        ...req.body,
-        userId, // Always use the authenticated user's ID
-      });
-      res.status(201).json(report);
-    } catch (error) {
-      console.error("Error creating report:", error);
-      res.status(500).json({ message: "Failed to create report" });
-    }
-  });
-
   // ============ Report Output Routes ============
   
   // Get report output (final rendered report)
