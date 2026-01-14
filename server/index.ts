@@ -5,6 +5,12 @@ import { registerRoutes } from "./routes";
 import { setupVite, serveStatic } from "./vite";
 
 const app = express();
+
+// Trust proxy for production (required for secure cookies behind reverse proxy)
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -14,6 +20,7 @@ app.use(session({
   secret: process.env.SESSION_SECRET || 'newsably-secret-key-change-in-production',
   resave: false,
   saveUninitialized: false,
+  proxy: process.env.NODE_ENV === 'production',
   cookie: {
     secure: process.env.NODE_ENV === 'production',
     httpOnly: true,
