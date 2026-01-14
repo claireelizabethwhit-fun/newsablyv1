@@ -65,6 +65,7 @@ export interface IStorage {
   
   // Report Outputs
   getReportOutput(reportRunId: number): Promise<ReportOutput | undefined>;
+  getReportOutputByReport(reportId: number): Promise<ReportOutput | undefined>;
   createReportOutput(output: InsertReportOutput): Promise<ReportOutput>;
   
   // Agent Calls (debugging)

@@ -598,6 +598,125 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ============ Reports Routes (Protected) ============
+
+  // Create a new report with report_run and source_runs
+  app.post("/api/reports", isAuthenticated, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      
+      // Get user's profile for industry
+      const profile = await storage.getUserProfile(userId);
+      if (!profile || !profile.industry) {
+        return res.status(400).json({ error: "User profile with industry required" });
+      }
+
+      // Get sources for user's industry
+      const industrySources = await storage.getSourcesByIndustry(profile.industry);
+      if (industrySources.length === 0) {
+        return res.status(400).json({ error: "No sources available for your industry" });
+      }
+
+      // Create the report with user's profile preferences
+      const report = await storage.createReport({
+        userId,
+        industry: profile.industry,
+        roleLevel: profile.roleLevel,
+        geography: profile.geography,
+        subtopics: profile.subtopics || [],
+        exclusions: profile.exclusions || [],
+        preferences: profile.preferences || {},
+        status: "running",
+      });
+
+      // Create report run
+      const reportRun = await storage.createReportRun({
+        reportId: report.id,
+        status: "running",
+      });
+
+      // Create source runs for industry sources (up to 5)
+      const sourcesToUse = industrySources.slice(0, 5);
+      for (const source of sourcesToUse) {
+        await storage.createSourceRun({
+          reportRunId: reportRun.id,
+          sourceId: source.id,
+          status: "queued",
+        });
+      }
+
+      res.json({
+        report_id: report.id,
+        run_id: reportRun.id,
+        status: "running",
+      });
+    } catch (error) {
+      console.error("Error creating report:", error);
+      res.status(500).json({ error: "Failed to create report" });
+    }
+  });
+
+  // Get report status
+  app.get("/api/reports/:report_id/status", isAuthenticated, async (req, res) => {
+    try {
+      const reportId = parseInt(req.params.report_id);
+      if (isNaN(reportId)) {
+        return res.status(400).json({ error: "Invalid report ID" });
+      }
+
+      const report = await storage.getReport(reportId);
+      if (!report) {
+        return res.status(404).json({ error: "Report not found" });
+      }
+
+      // Verify user owns this report
+      if (report.userId !== req.user!.id) {
+        return res.status(403).json({ error: "Not authorized" });
+      }
+
+      res.json({ status: report.status });
+    } catch (error) {
+      console.error("Error getting report status:", error);
+      res.status(500).json({ error: "Failed to get report status" });
+    }
+  });
+
+  // Get report output (or running status if not complete)
+  app.get("/api/reports/:report_id", isAuthenticated, async (req, res) => {
+    try {
+      const reportId = parseInt(req.params.report_id);
+      if (isNaN(reportId)) {
+        return res.status(400).json({ error: "Invalid report ID" });
+      }
+
+      const report = await storage.getReport(reportId);
+      if (!report) {
+        return res.status(404).json({ error: "Report not found" });
+      }
+
+      // Verify user owns this report
+      if (report.userId !== req.user!.id) {
+        return res.status(403).json({ error: "Not authorized" });
+      }
+
+      // If not complete, return running status
+      if (report.status !== "complete") {
+        return res.json({ status: report.status });
+      }
+
+      // Get the report output
+      const output = await storage.getReportOutputByReport(reportId);
+      if (!output) {
+        return res.json({ status: "running" });
+      }
+
+      res.json(output.outputJson);
+    } catch (error) {
+      console.error("Error getting report:", error);
+      res.status(500).json({ error: "Failed to get report" });
+    }
+  });
+
   // ============ Health Check ============
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
