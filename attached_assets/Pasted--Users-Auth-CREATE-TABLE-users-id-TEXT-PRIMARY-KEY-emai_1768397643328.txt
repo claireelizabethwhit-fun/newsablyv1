@@ -1,0 +1,180 @@
+-- Users / Auth
+CREATE TABLE users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_login_at TIMESTAMPTZ
+);
+
+CREATE INDEX users_created_at_idx ON users (created_at);
+
+-- User Profile (stores onboarding selections)
+CREATE TABLE user_profiles (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  industry TEXT NOT NULL,
+  industry_definition TEXT,
+  role_level TEXT NOT NULL,
+  geography TEXT NOT NULL,
+  subtopics JSONB NOT NULL,     -- array of strings
+  exclusions JSONB NOT NULL,    -- array of strings
+  preferences JSONB NOT NULL,   -- { tone, depth, max_items }
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX user_profiles_user_id_idx ON user_profiles (user_id);
+
+-- Sources (your publication config)
+CREATE TABLE sources (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  homepage_url TEXT NOT NULL,
+  allowed_domains JSONB NOT NULL,     -- array of strings
+  seed_rss_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+  seed_sitemap_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX sources_name_unique_idx ON sources (name);
+CREATE INDEX sources_is_active_idx ON sources (is_active);
+
+-- Reports (what the FE polls)
+CREATE TABLE reports (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+
+  industry TEXT NOT NULL,
+  role_level TEXT NOT NULL,
+  geography TEXT NOT NULL,
+  subtopics JSONB NOT NULL,
+  exclusions JSONB NOT NULL,
+  preferences JSONB NOT NULL,
+
+  time_window_start DATE NOT NULL,
+  time_window_end DATE NOT NULL,
+
+  status TEXT NOT NULL CHECK (status IN ('running','complete','failed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ,
+  error_message TEXT
+);
+
+CREATE INDEX reports_user_id_created_at_idx ON reports (user_id, created_at DESC);
+CREATE INDEX reports_status_idx ON reports (status);
+
+-- Report runs (a specific execution of a report)
+CREATE TABLE report_runs (
+  id TEXT PRIMARY KEY,                   -- run_id
+  report_id TEXT NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+
+  app_version TEXT NOT NULL,
+  prompt_version_agent1 TEXT NOT NULL,
+  prompt_version_agent2 TEXT NOT NULL,
+
+  status TEXT NOT NULL CHECK (status IN ('running','complete','failed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ,
+  error_message TEXT
+);
+
+CREATE INDEX report_runs_report_id_idx ON report_runs (report_id);
+CREATE INDEX report_runs_status_idx ON report_runs (status);
+
+-- Source runs (one per source within a run)
+CREATE TABLE source_runs (
+  id TEXT PRIMARY KEY,                   -- source_run_id
+  report_run_id TEXT NOT NULL REFERENCES report_runs(id) ON DELETE CASCADE,
+  source_id TEXT NOT NULL REFERENCES sources(id),
+
+  status TEXT NOT NULL CHECK (status IN ('queued','running','ok','partial','failed','timeout')),
+  strategy_used TEXT CHECK (strategy_used IN ('rss','sitemap','homepage','none')),
+
+  articles_found INT NOT NULL DEFAULT 0,
+  articles_fetched INT NOT NULL DEFAULT 0,
+  articles_summarized INT NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT '',
+  error_code TEXT,
+  error_message TEXT,
+
+  started_at TIMESTAMPTZ,
+  finished_at TIMESTAMPTZ
+);
+
+CREATE INDEX source_runs_report_run_id_idx ON source_runs (report_run_id);
+CREATE INDEX source_runs_source_id_idx ON source_runs (source_id);
+CREATE INDEX source_runs_status_idx ON source_runs (status);
+
+-- Article summaries (output of Agent 1, normalized)
+CREATE TABLE article_summaries (
+  id TEXT PRIMARY KEY,                   -- article_summaries[].id
+  source_run_id TEXT NOT NULL REFERENCES source_runs(id) ON DELETE CASCADE,
+
+  source_name TEXT NOT NULL,
+  title TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  url TEXT NOT NULL,
+  published_at DATE,
+  topics JSONB NOT NULL,                 -- array of strings
+  relevance_score DOUBLE PRECISION,
+  selection_reason TEXT,
+
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX article_summaries_source_run_id_idx ON article_summaries (source_run_id);
+CREATE INDEX article_summaries_published_at_idx ON article_summaries (published_at);
+CREATE INDEX article_summaries_url_idx ON article_summaries (url);
+
+-- Store the final report JSON (Agent 2 output)
+CREATE TABLE report_outputs (
+  id TEXT PRIMARY KEY,
+  report_run_id TEXT NOT NULL REFERENCES report_runs(id) ON DELETE CASCADE,
+  output_json JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX report_outputs_report_run_id_unique_idx ON report_outputs (report_run_id);
+
+-- Agent calls (full trace of inputs/outputs)
+CREATE TABLE agent_calls (
+  id TEXT PRIMARY KEY,
+  report_run_id TEXT NOT NULL REFERENCES report_runs(id) ON DELETE CASCADE,
+  source_run_id TEXT REFERENCES source_runs(id) ON DELETE SET NULL,
+
+  agent_name TEXT NOT NULL CHECK (agent_name IN ('agent1','agent2')),
+  request_id TEXT NOT NULL,
+
+  input_json JSONB NOT NULL,
+  output_json JSONB,
+  status TEXT NOT NULL CHECK (status IN ('ok','failed')),
+  error_message TEXT,
+
+  started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finished_at TIMESTAMPTZ
+);
+
+CREATE INDEX agent_calls_report_run_id_idx ON agent_calls (report_run_id);
+CREATE INDEX agent_calls_source_run_id_idx ON agent_calls (source_run_id);
+CREATE INDEX agent_calls_agent_name_idx ON agent_calls (agent_name);
+CREATE INDEX agent_calls_request_id_idx ON agent_calls (request_id);
+
+-- Tool calls (trace of each tool invocation used for scraping)
+CREATE TABLE tool_calls (
+  id TEXT PRIMARY KEY,
+  source_run_id TEXT NOT NULL REFERENCES source_runs(id) ON DELETE CASCADE,
+
+  tool_name TEXT NOT NULL,
+  input_json JSONB NOT NULL,
+  output_json JSONB NOT NULL,
+
+  status TEXT NOT NULL CHECK (status IN ('ok','failed')),
+  started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finished_at TIMESTAMPTZ
+);
+
+CREATE INDEX tool_calls_source_run_id_idx ON tool_calls (source_run_id);
+CREATE INDEX tool_calls_tool_name_idx ON tool_calls (tool_name);
