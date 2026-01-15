@@ -34,6 +34,7 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [selectedRole, setSelectedRole] = useState('');
   const [selectedGeography, setSelectedGeography] = useState('');
+  const [interestsExpanded, setInterestsExpanded] = useState(false);
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -204,13 +205,36 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
             <div className="flex justify-between items-start py-2 border-b border-[#E2E8F0] gap-4">
               <span className="text-[#64748B] shrink-0">Interests</span>
               <div className="text-right text-sm">
-                {selectedInterests.slice(0, 2).map((interest, i) => (
-                  <span key={interest} className="text-[#0F172A] font-medium">
-                    {interest}{i < Math.min(selectedInterests.length, 2) - 1 ? ', ' : ''}
-                  </span>
-                ))}
-                {selectedInterests.length > 2 && (
-                  <span className="text-[#64748B]"> +{selectedInterests.length - 2} more</span>
+                {interestsExpanded ? (
+                  <>
+                    {selectedInterests.map((interest, i) => (
+                      <span key={interest} className="text-[#0F172A] font-medium">
+                        {interest}{i < selectedInterests.length - 1 ? ', ' : ''}
+                      </span>
+                    ))}
+                    <button 
+                      onClick={() => setInterestsExpanded(false)}
+                      className="text-[#2DD4BF] hover:text-[#14B8A6] ml-1 cursor-pointer"
+                    >
+                      show less
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {selectedInterests.slice(0, 2).map((interest, i) => (
+                      <span key={interest} className="text-[#0F172A] font-medium">
+                        {interest}{i < Math.min(selectedInterests.length, 2) - 1 ? ', ' : ''}
+                      </span>
+                    ))}
+                    {selectedInterests.length > 2 && (
+                      <button 
+                        onClick={() => setInterestsExpanded(true)}
+                        className="text-[#2DD4BF] hover:text-[#14B8A6] cursor-pointer"
+                      >
+                        {' '}+{selectedInterests.length - 2} more
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>
