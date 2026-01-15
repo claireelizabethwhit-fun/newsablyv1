@@ -49,6 +49,10 @@ The app uses two OpenAI-powered agents:
 - Password hashing with bcrypt (10 salt rounds)
 - Protected routes use `isAuthenticated` middleware
 - Session stored server-side with secure cookie settings
+- **Password Reset**: Email-based password recovery via Resend
+  - Tokens stored as SHA-256 hashes in `password_reset_tokens` table
+  - Single-use tokens with 1-hour expiration
+  - Generic response to prevent account enumeration
 
 ### Mobile Readiness
 - Capacitor configuration included for iOS/Android builds
