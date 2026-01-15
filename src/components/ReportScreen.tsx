@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from './ui/tabs';
-import { FileText, Menu, User, Settings, Plus, ChevronRight, LogOut, Rss } from 'lucide-react';
+import { FileText, Menu, User, Settings, Plus, ChevronRight, LogOut, Rss, Sliders } from 'lucide-react';
 import { CurrentReportView } from './CurrentReportView';
 import { PreviousReportsView } from './PreviousReportsView';
 import { InsightsDetailView } from './InsightsDetailView';
 import { ManageAccountView } from './ManageAccountView';
 import { AddReportDialog } from './AddReportDialog';
 import { EmailNotificationPrompt } from './EmailNotificationPrompt';
+import { PreferencesUpdateFlow } from './PreferencesUpdateFlow';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,6 +43,8 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   const [isLoadingInitialReport, setIsLoadingInitialReport] = useState(true);
   const [showCustomSourceDialog, setShowCustomSourceDialog] = useState(false);
   const [scrollToEmailSection, setScrollToEmailSection] = useState(false);
+  const [showManageReportsModal, setShowManageReportsModal] = useState(false);
+  const [showPreferencesFlow, setShowPreferencesFlow] = useState(false);
 
   // Check if notification bell should be shown (not permanently dismissed or within 30-day snooze)
   useEffect(() => {
@@ -173,6 +176,31 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
     setActiveTab('current');
   };
 
+  // Handle Manage Reports click
+  const handleManageReports = () => {
+    setShowManageReportsModal(true);
+  };
+
+  // Handle preferences update complete
+  const handlePreferencesComplete = () => {
+    setShowPreferencesFlow(false);
+  };
+
+  // Handle preferences update cancel
+  const handlePreferencesCancel = () => {
+    setShowPreferencesFlow(false);
+  };
+
+  // Show preferences update flow if active
+  if (showPreferencesFlow) {
+    return (
+      <PreferencesUpdateFlow
+        onComplete={handlePreferencesComplete}
+        onCancel={handlePreferencesCancel}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F8F9FA]">
       {/* Header */}
@@ -204,6 +232,14 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
                 >
                   <Settings className="w-4 h-4 mr-2" />
                   Manage Account
+                </DropdownMenuItem>
+                
+                <DropdownMenuItem 
+                  onClick={handleManageReports}
+                  className="cursor-pointer"
+                >
+                  <Sliders className="w-4 h-4 mr-2" />
+                  Manage Reports
                 </DropdownMenuItem>
                 
                 <DropdownMenuSeparator />
@@ -323,6 +359,37 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
               className="bg-[#1F6FEB] hover:bg-[#1557c0] text-white rounded-full px-6"
             >
               Got it
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Manage Reports Modal */}
+      <Dialog open={showManageReportsModal} onOpenChange={setShowManageReportsModal}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-semibold text-[#0F172A]">Manage Reports</DialogTitle>
+            <DialogDescription className="pt-2 text-[#64748B]">
+              Update your personalization settings to get more relevant insights. You can change your industry, interests, role level, and geographic focus at any time.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="pt-4 space-y-3">
+            <Button 
+              onClick={() => {
+                setShowManageReportsModal(false);
+                setShowPreferencesFlow(true);
+              }}
+              className="w-full h-12 bg-[#1F6FEB] hover:bg-[#1557c0] text-white rounded-xl"
+            >
+              <Sliders className="w-4 h-4 mr-2" />
+              Update Report Settings
+            </Button>
+            <Button 
+              variant="ghost"
+              onClick={() => setShowManageReportsModal(false)}
+              className="w-full h-10 text-[#64748B] hover:bg-[#F1F5F9] rounded-xl"
+            >
+              Cancel
             </Button>
           </div>
         </DialogContent>
