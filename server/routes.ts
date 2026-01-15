@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import bcrypt from "bcrypt";
 import crypto from "crypto";
@@ -7,12 +7,59 @@ import { isAuthenticated, getCurrentUserId, toolAuth } from "./auth";
 import toolsRouter from "./tools-router";
 import { runReportOrchestration } from "./orchestration";
 import { sendPasswordResetEmail } from "./email";
+import { createMcpServer, SSEServerTransport } from "./mcp-server";
 
 const SALT_ROUNDS = 10;
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // ============ Tools Router (Protected by TOOL_SECRET) ============
   app.use("/api/tools", toolsRouter);
+
+  // ============ MCP SSE Endpoint (Protected by TOOL_SECRET) ============
+  // Connection URL for OpenAI Agent Builder: https://<your-repl>.replit.app/api/sse
+  // Set Authorization header to: Bearer <TOOL_SECRET>
+  app.get("/api/sse", async (req: Request, res: Response) => {
+    const authHeader = req.headers.authorization;
+    const toolSecret = process.env.TOOL_SECRET;
+
+    if (!toolSecret) {
+      console.error("[MCP] TOOL_SECRET environment variable is not set");
+      return res.status(500).json({ error: "server configuration error" });
+    }
+
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      console.log("[MCP] SSE connection rejected: missing or invalid Authorization header");
+      return res.status(401).json({ error: "unauthorized" });
+    }
+
+    const token = authHeader.substring(7);
+    if (token !== toolSecret) {
+      console.log("[MCP] SSE connection rejected: invalid token");
+      return res.status(401).json({ error: "unauthorized" });
+    }
+
+    console.log("[MCP] SSE connection established from:", req.ip || req.connection.remoteAddress);
+
+    const server = createMcpServer();
+    const transport = new SSEServerTransport("/api/messages", res);
+    
+    await server.connect(transport);
+
+    req.on("close", () => {
+      console.log("[MCP] SSE connection closed");
+    });
+  });
+
+  app.post("/api/messages", async (req: Request, res: Response) => {
+    const authHeader = req.headers.authorization;
+    const toolSecret = process.env.TOOL_SECRET;
+
+    if (!toolSecret || !authHeader || !authHeader.startsWith("Bearer ") || authHeader.substring(7) !== toolSecret) {
+      return res.status(401).json({ error: "unauthorized" });
+    }
+
+    res.status(200).json({ ok: true });
+  });
 
   // ============ User Profile Routes (Protected) ============
   

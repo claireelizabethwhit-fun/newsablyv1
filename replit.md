@@ -44,6 +44,20 @@ The app uses two OpenAI-powered agents:
 - **source_scrolling agent**: Scrapes configured news sources (RSS/sitemaps), fetches articles, and generates summaries. Outputs to `article_summaries` table.
 - **insight agent**: Takes article summaries and generates personalized insights, trends, and reports based on user preferences. Outputs to `report_outputs` table.
 
+### MCP Server Endpoint
+The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Builder integration:
+- **Endpoint**: `GET /api/sse` (SSE transport)
+- **Authentication**: Bearer token via `TOOL_SECRET` environment variable
+- **Connection URL**: `https://<your-repl>.replit.app/api/sse`
+- **Available Tools**:
+  - `discover_source_endpoints` - Discover available news sources
+  - `fetch_feed_items` - Fetch items from RSS/Atom feeds
+  - `fetch_sitemap_urls` - Fetch URLs from sitemaps
+  - `discover_homepage_articles` - Discover articles from homepage
+  - `fetch_article` - Fetch single article content
+  - `fetch_articles_batch` - Batch fetch multiple articles
+- **Implementation**: `server/mcp-server.ts` and `server/tool-handlers.ts`
+
 ### Authentication
 - Session-based authentication using express-session
 - Password hashing with bcrypt (10 salt rounds)

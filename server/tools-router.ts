@@ -1,14 +1,16 @@
 import { Router } from "express";
 import { toolAuth } from "./auth";
 import { storage } from "./storage";
+import {
+  discoverSourceEndpoints,
+  fetchFeedItems,
+  fetchSitemapUrls,
+  discoverHomepageArticles,
+  fetchArticle,
+  fetchArticlesBatch,
+} from "./tool-handlers";
 
 const router = Router();
-
-const placeholderResponse = {
-  schema_version: "v1",
-  warnings: [],
-  errors: []
-};
 
 router.use(toolAuth);
 
@@ -27,28 +29,34 @@ router.get("/sources", async (req, res) => {
   }
 });
 
-router.post("/discover_source_endpoints", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/discover_source_endpoints", async (req, res) => {
+  const result = await discoverSourceEndpoints(req.body);
+  res.json(result);
 });
 
-router.post("/fetch_feed_items", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/fetch_feed_items", async (req, res) => {
+  const result = await fetchFeedItems(req.body);
+  res.json(result);
 });
 
-router.post("/fetch_sitemap_urls", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/fetch_sitemap_urls", async (req, res) => {
+  const result = await fetchSitemapUrls(req.body);
+  res.json(result);
 });
 
-router.post("/discover_homepage_articles", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/discover_homepage_articles", async (req, res) => {
+  const result = await discoverHomepageArticles(req.body);
+  res.json(result);
 });
 
-router.post("/fetch_article", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/fetch_article", async (req, res) => {
+  const result = await fetchArticle(req.body);
+  res.json(result);
 });
 
-router.post("/fetch_articles_batch", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/fetch_articles_batch", async (req, res) => {
+  const result = await fetchArticlesBatch(req.body);
+  res.json(result);
 });
 
 export default router;
