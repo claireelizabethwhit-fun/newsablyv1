@@ -1,10 +1,12 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 import { storage } from "./storage";
 import { isAuthenticated, getCurrentUserId, toolAuth } from "./auth";
 import toolsRouter from "./tools-router";
 import { runReportOrchestration } from "./orchestration";
+import { sendPasswordResetEmail } from "./email";
 
 const SALT_ROUNDS = 10;
 
@@ -522,6 +524,86 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error updating password:", error);
       res.status(500).json({ message: "Failed to update password" });
+    }
+  });
+
+  // Forgot password - request reset email
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ message: "Email is required" });
+      }
+      
+      const user = await storage.getUserByEmail(email);
+      
+      if (user) {
+        await storage.invalidateUserPasswordResetTokens(user.id);
+        
+        const rawToken = crypto.randomBytes(32).toString('hex');
+        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+        
+        await storage.createPasswordResetToken({
+          userId: user.id,
+          tokenHash,
+          expiresAt,
+        });
+        
+        const protocol = process.env.NODE_ENV === 'production' ? 'https' : 'http';
+        const host = req.get('host') || 'localhost:5000';
+        const baseUrl = `${protocol}://${host}`;
+        
+        const emailResult = await sendPasswordResetEmail(email, rawToken, baseUrl);
+        if (!emailResult.success) {
+          console.error('Failed to send password reset email:', emailResult.error);
+        }
+      }
+      
+      res.json({ message: "If an account exists with that email, you will receive a password reset link." });
+    } catch (error) {
+      console.error("Error requesting password reset:", error);
+      res.status(500).json({ message: "Failed to process request" });
+    }
+  });
+
+  // Reset password - use token to set new password
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { token, newPassword } = req.body;
+      
+      if (!token || !newPassword) {
+        return res.status(400).json({ message: "Token and new password are required" });
+      }
+      
+      if (newPassword.length < 6) {
+        return res.status(400).json({ message: "Password must be at least 6 characters" });
+      }
+      
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      const resetToken = await storage.getPasswordResetTokenByHash(tokenHash);
+      
+      if (!resetToken) {
+        return res.status(400).json({ message: "Invalid or expired reset link" });
+      }
+      
+      if (resetToken.usedAt) {
+        return res.status(400).json({ message: "This reset link has already been used" });
+      }
+      
+      if (new Date() > resetToken.expiresAt) {
+        return res.status(400).json({ message: "This reset link has expired" });
+      }
+      
+      const newPasswordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+      await storage.updateUserPassword(resetToken.userId, newPasswordHash);
+      await storage.markPasswordResetTokenUsed(resetToken.id);
+      
+      res.json({ message: "Password has been reset successfully" });
+    } catch (error) {
+      console.error("Error resetting password:", error);
+      res.status(500).json({ message: "Failed to reset password" });
     }
   });
 

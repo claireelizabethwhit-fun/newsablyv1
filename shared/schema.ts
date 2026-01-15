@@ -159,6 +159,16 @@ export const featureInterestClicks = pgTable("feature_interest_clicks", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+// Password reset tokens - for email-based password recovery
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  tokenHash: varchar("token_hash", { length: 255 }).notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  usedAt: timestamp("used_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ one, many }) => ({
   profile: one(userProfiles, {
@@ -276,3 +286,5 @@ export type ToolCall = typeof toolCalls.$inferSelect;
 export type InsertToolCall = typeof toolCalls.$inferInsert;
 export type FeatureInterestClick = typeof featureInterestClicks.$inferSelect;
 export type InsertFeatureInterestClick = typeof featureInterestClicks.$inferInsert;
+export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
+export type InsertPasswordResetToken = typeof passwordResetTokens.$inferInsert;

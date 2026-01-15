@@ -7,14 +7,16 @@ import { GeographyScreen } from './components/GeographyScreen';
 import { DetailsScreen } from './components/DetailsScreen';
 import { LoadingScreen } from './components/LoadingScreen';
 import { ReportScreen } from './components/ReportScreen';
+import { ResetPasswordScreen } from './components/ResetPasswordScreen';
 
-type AppStep = 'login' | 'industry' | 'interests' | 'role' | 'geography' | 'details' | 'loading' | 'complete';
+type AppStep = 'login' | 'industry' | 'interests' | 'role' | 'geography' | 'details' | 'loading' | 'complete' | 'reset-password';
 
 export default function App() {
   const [currentStep, setCurrentStep] = useState<AppStep>('login');
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [loginError, setLoginError] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [resetToken, setResetToken] = useState<string | null>(null);
   
   const [selectedIndustry, setSelectedIndustry] = useState('');
   const [otherIndustry, setOtherIndustry] = useState('');
@@ -30,6 +32,17 @@ export default function App() {
   const [submitError, setSubmitError] = useState('');
 
   useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const token = urlParams.get('token');
+    const path = window.location.pathname;
+    
+    if (path === '/reset-password' && token) {
+      setResetToken(token);
+      setCurrentStep('reset-password');
+      setIsCheckingAuth(false);
+      return;
+    }
+    
     const checkAuth = async () => {
       try {
         const response = await fetch('/api/auth/me');
@@ -163,6 +176,28 @@ export default function App() {
         onTryFree={handleTryFree}
         isLoading={isLoggingIn}
         error={loginError}
+      />
+    );
+  }
+
+  if (currentStep === 'reset-password' && resetToken) {
+    const handleResetSuccess = () => {
+      window.history.pushState({}, '', '/');
+      setResetToken(null);
+      setCurrentStep('login');
+    };
+    
+    const handleBackToLogin = () => {
+      window.history.pushState({}, '', '/');
+      setResetToken(null);
+      setCurrentStep('login');
+    };
+    
+    return (
+      <ResetPasswordScreen
+        token={resetToken}
+        onSuccess={handleResetSuccess}
+        onBackToLogin={handleBackToLogin}
       />
     );
   }

@@ -1,6 +1,6 @@
 import { 
   users, userProfiles, sources, sourceIndustryMappings, reports, reportRuns, sourceRuns, 
-  articleSummaries, reportOutputs, agentCalls, toolCalls, featureInterestClicks,
+  articleSummaries, reportOutputs, agentCalls, toolCalls, featureInterestClicks, passwordResetTokens,
   type User, type InsertUser, 
   type UserProfile, type InsertUserProfile,
   type Source, type InsertSource,
@@ -12,7 +12,8 @@ import {
   type ReportOutput, type InsertReportOutput,
   type AgentCall, type InsertAgentCall,
   type ToolCall, type InsertToolCall,
-  type FeatureInterestClick
+  type FeatureInterestClick,
+  type PasswordResetToken, type InsertPasswordResetToken
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
@@ -80,6 +81,12 @@ export interface IStorage {
   
   // Feature Interest Tracking
   trackFeatureInterest(userId: number | null, featureName: string): Promise<FeatureInterestClick>;
+  
+  // Password Reset Tokens
+  createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken>;
+  getPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetToken | undefined>;
+  markPasswordResetTokenUsed(id: number): Promise<void>;
+  invalidateUserPasswordResetTokens(userId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -346,6 +353,25 @@ export class DatabaseStorage implements IStorage {
       featureName,
     }).returning();
     return created;
+  }
+
+  // Password Reset Tokens
+  async createPasswordResetToken(token: InsertPasswordResetToken): Promise<PasswordResetToken> {
+    const [created] = await db.insert(passwordResetTokens).values(token).returning();
+    return created;
+  }
+
+  async getPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetToken | undefined> {
+    const [token] = await db.select().from(passwordResetTokens).where(eq(passwordResetTokens.tokenHash, tokenHash));
+    return token || undefined;
+  }
+
+  async markPasswordResetTokenUsed(id: number): Promise<void> {
+    await db.update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.id, id));
+  }
+
+  async invalidateUserPasswordResetTokens(userId: number): Promise<void> {
+    await db.update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.userId, userId));
   }
 }
 
