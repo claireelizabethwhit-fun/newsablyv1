@@ -187,16 +187,7 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
             </div>
 
             <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <label className="text-[#0F172A] text-sm font-medium">Password</label>
-                <button
-                  type="button"
-                  onClick={() => setShowForgotPassword(true)}
-                  className="text-[#1F6FEB] text-sm hover:underline"
-                >
-                  Forgot password?
-                </button>
-              </div>
+              <label className="text-[#0F172A] text-sm font-medium">Password</label>
               <div className="relative">
                 <Input
                   type={showPassword ? 'text' : 'password'}
@@ -229,6 +220,16 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
             >
               {isLoading ? 'Signing in...' : 'Log In'}
             </Button>
+
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => setShowForgotPassword(true)}
+                className="text-[#1F6FEB] text-sm hover:underline"
+              >
+                Forgot password?
+              </button>
+            </div>
           </form>
 
           <div className="relative">
