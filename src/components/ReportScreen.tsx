@@ -215,15 +215,24 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
       {/* Header */}
       <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-10">
         <div className="px-5 lg:px-6 py-5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <button 
+            onClick={() => {
+              setActiveTab('current');
+              setShowInsightsDetail(false);
+              setShowManageAccount(false);
+              setTopicFilter(undefined);
+              setCurrentReportHasSummariesOnly(false);
+            }}
+            className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity"
+          >
             <div className="w-11 h-11 bg-gradient-to-br from-[#1F6FEB] to-[#1557c0] rounded-[14px] flex items-center justify-center">
               <FileText className="w-5 h-5 text-white" />
             </div>
-            <div>
+            <div className="text-left">
               <h1 className="text-[#0F172A]">Newsably</h1>
               <p className="text-[#64748B] text-sm">Real world insights, delivered</p>
             </div>
-          </div>
+          </button>
           
           {/* Right side icons */}
           <div className="flex items-center gap-2">
