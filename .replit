@@ -37,5 +37,5 @@ externalPort = 80
 
 [deployment]
 build = ["sh", "-c", "npm run build"]
-run = ["sh", "-c", "npx serve build -s -l 5000"]
-deploymentTarget = "cloudrun"
+run = ["sh", "-c", "NODE_ENV=production node dist/index.js"]
+deploymentTarget = "autoscale"
