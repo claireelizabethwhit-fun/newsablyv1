@@ -216,7 +216,7 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
                       onClick={() => setInterestsExpanded(false)}
                       className="text-[#2DD4BF] hover:text-[#14B8A6] ml-1 cursor-pointer"
                     >
-                      {' '}show less
+                      show less
                     </button>
                   </>
                 ) : (
@@ -229,9 +229,9 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
                     {selectedInterests.length > 2 && (
                       <button 
                         onClick={() => setInterestsExpanded(true)}
-                        className="text-[#2DD4BF] hover:text-[#14B8A6] cursor-pointer"
+                        className="text-[#2DD4BF] hover:text-[#14B8A6] cursor-pointer ml-1"
                       >
-                        {' '}+{selectedInterests.length - 2} more
+                        +{selectedInterests.length - 2} more
                       </button>
                     )}
                   </>
