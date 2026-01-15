@@ -216,7 +216,7 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
                       onClick={() => setInterestsExpanded(false)}
                       className="text-[#2DD4BF] hover:text-[#14B8A6] ml-1 cursor-pointer"
                     >
-                      show less
+                      {' '}show less
                     </button>
                   </>
                 ) : (
