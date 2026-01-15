@@ -63,6 +63,7 @@ export interface IStorage {
   getArticleSummariesByReportRun(reportRunId: number): Promise<ArticleSummary[]>;
   getArticleSummariesByReport(reportId: number, topicFilter?: string): Promise<ArticleSummary[]>;
   getTopicFrequenciesByReport(reportId: number): Promise<{ topic: string; count: number }[]>;
+  getArticleSummaryCountByReport(reportId: number): Promise<number>;
   createArticleSummary(summary: InsertArticleSummary): Promise<ArticleSummary>;
   
   // Report Outputs
@@ -301,6 +302,11 @@ export class DatabaseStorage implements IStorage {
     return Object.entries(topicCounts)
       .map(([topic, count]) => ({ topic, count }))
       .sort((a, b) => b.count - a.count);
+  }
+
+  async getArticleSummaryCountByReport(reportId: number): Promise<number> {
+    const summaries = await this.getArticleSummariesByReport(reportId);
+    return summaries.length;
   }
 
   // Report Outputs

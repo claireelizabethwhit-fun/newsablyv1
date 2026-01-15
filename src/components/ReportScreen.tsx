@@ -45,6 +45,7 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   const [scrollToEmailSection, setScrollToEmailSection] = useState(false);
   const [showManageReportsModal, setShowManageReportsModal] = useState(false);
   const [showPreferencesFlow, setShowPreferencesFlow] = useState(false);
+  const [currentReportHasSummariesOnly, setCurrentReportHasSummariesOnly] = useState(false);
 
   // Check if notification bell should be shown (not permanently dismissed or within 30-day snooze)
   useEffect(() => {
@@ -76,7 +77,14 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
         if (response.ok) {
           const reports = await response.json();
           if (reports.length > 0) {
-            setCurrentReportId(reports[0].id);
+            const mostRecentReport = reports[0];
+            setCurrentReportId(mostRecentReport.id);
+            
+            // If the report has article summaries but no outputs, auto-show InsightsDetailView
+            if (mostRecentReport.hasSummariesOnly) {
+              setCurrentReportHasSummariesOnly(true);
+              setShowInsightsDetail(true);
+            }
           }
         }
       } catch (error) {
@@ -99,6 +107,7 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   const handleBackToReport = () => {
     setShowInsightsDetail(false);
     setTopicFilter(undefined);
+    setCurrentReportHasSummariesOnly(false);
   };
 
   // Handle clearing the topic filter
@@ -309,6 +318,7 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
             topicFilter={topicFilter}
             onBack={handleBackToReport}
             onClearFilter={handleClearFilter}
+            isProcessingReport={currentReportHasSummariesOnly}
           />
         ) : (
           <>

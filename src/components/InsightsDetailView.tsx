@@ -47,9 +47,10 @@ export interface InsightsDetailViewProps {
   topicFilter?: string;
   onBack: () => void;
   onClearFilter?: () => void;
+  isProcessingReport?: boolean;
 }
 
-export function InsightsDetailView({ reportId, topicFilter, onBack, onClearFilter }: InsightsDetailViewProps) {
+export function InsightsDetailView({ reportId, topicFilter, onBack, onClearFilter, isProcessingReport = false }: InsightsDetailViewProps) {
   const [summaries, setSummaries] = useState<ArticleSummary[]>([]);
   const [progress, setProgress] = useState<SummariesResponse['progress'] | null>(null);
   const [reportStatus, setReportStatus] = useState<string>('');
@@ -142,6 +143,23 @@ export function InsightsDetailView({ reportId, topicFilter, onBack, onClearFilte
           {loading ? 'Loading...' : `${summaries.length} article ${summaries.length === 1 ? 'summary' : 'summaries'}`}
         </p>
       </div>
+
+      {/* Processing Report Banner - shown when viewing report with summaries but no outputs yet */}
+      {isProcessingReport && (
+        <div className="mb-4 bg-gradient-to-r from-[#2DD4BF]/10 to-[#1F6FEB]/10 border border-[#2DD4BF]/30 rounded-xl p-4">
+          <div className="flex items-center gap-3">
+            <Loader2 className="w-5 h-5 text-[#2DD4BF] animate-spin" />
+            <div>
+              <span className="text-sm font-medium text-[#0F172A]">
+                Your report is being generated
+              </span>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                We've gathered articles from your sources. The final report with insights will be ready shortly.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Progress Banner - shown when report is still running */}
       {reportStatus === 'running' && progress && (

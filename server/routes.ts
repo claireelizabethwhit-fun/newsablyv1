@@ -154,22 +154,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const reportsWithOutputs = await Promise.all(
         reports.map(async (report) => {
           const output = await storage.getReportOutputByReport(report.id);
+          const articleSummaryCount = await storage.getArticleSummaryCountByReport(report.id);
+          const hasOutputs = !!output?.executiveSummary || (output?.keyTakeaways?.length ?? 0) > 0;
+          const hasSummariesOnly = !hasOutputs && articleSummaryCount > 0;
+          
           return {
             id: report.id,
             createdAt: output?.createdAt || report.createdAt,
             executiveSummary: output?.executiveSummary || null,
             keyTakeaways: output?.keyTakeaways || [],
             status: report.status,
+            hasOutputs,
+            hasSummariesOnly,
+            articleSummaryCount,
           };
         })
       );
       
+      // Filter to only show reports that have outputs OR have article summaries (processing)
+      const filteredReports = reportsWithOutputs.filter(r => r.hasOutputs || r.hasSummariesOnly);
+      
       // Sort by createdAt descending (most recent first)
-      reportsWithOutputs.sort((a, b) => 
+      filteredReports.sort((a, b) => 
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
       
-      res.json(reportsWithOutputs);
+      res.json(filteredReports);
     } catch (error) {
       console.error("Error fetching reports with outputs:", error);
       res.status(500).json({ message: "Failed to fetch reports" });
