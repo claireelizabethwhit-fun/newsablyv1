@@ -201,16 +201,16 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
                 </span>
               </div>
             )}
-            <div className="flex justify-between items-start py-2 border-b border-[#E2E8F0]">
-              <span className="text-[#64748B]">Interests</span>
-              <div className="text-right">
-                {selectedInterests.slice(0, 3).map((interest, i) => (
+            <div className="flex justify-between items-start py-2 border-b border-[#E2E8F0] gap-4">
+              <span className="text-[#64748B] shrink-0">Interests</span>
+              <div className="text-right text-sm">
+                {selectedInterests.slice(0, 2).map((interest, i) => (
                   <span key={interest} className="text-[#0F172A] font-medium">
-                    {interest}{i < Math.min(selectedInterests.length, 3) - 1 ? ', ' : ''}
+                    {interest}{i < Math.min(selectedInterests.length, 2) - 1 ? ', ' : ''}
                   </span>
                 ))}
-                {selectedInterests.length > 3 && (
-                  <span className="text-[#64748B]"> +{selectedInterests.length - 3} more</span>
+                {selectedInterests.length > 2 && (
+                  <span className="text-[#64748B]"> +{selectedInterests.length - 2} more</span>
                 )}
               </div>
             </div>
