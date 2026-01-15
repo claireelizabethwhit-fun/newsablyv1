@@ -11,6 +11,9 @@ import { createMcpServer, SSEServerTransport } from "./mcp-server";
 
 const SALT_ROUNDS = 10;
 
+// Store active MCP transports by sessionId
+const mcpTransports = new Map<string, SSEServerTransport>();
+
 export async function registerRoutes(app: Express): Promise<Server> {
   // ============ Tools Router (Protected by TOOL_SECRET) ============
   app.use("/api/tools", toolsRouter);
@@ -43,10 +46,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const server = createMcpServer();
     const transport = new SSEServerTransport("/api/messages", res);
     
+    // Store transport by sessionId for message routing
+    const sessionId = transport.sessionId;
+    mcpTransports.set(sessionId, transport);
+    console.log("[MCP] Transport registered with sessionId:", sessionId);
+    
     await server.connect(transport);
 
     req.on("close", () => {
-      console.log("[MCP] SSE connection closed");
+      console.log("[MCP] SSE connection closed, sessionId:", sessionId);
+      mcpTransports.delete(sessionId);
     });
   });
 
@@ -58,7 +67,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(401).json({ error: "unauthorized" });
     }
 
-    res.status(200).json({ ok: true });
+    const sessionId = req.query.sessionId as string;
+    if (!sessionId) {
+      console.log("[MCP] Messages request missing sessionId");
+      return res.status(400).json({ error: "missing sessionId" });
+    }
+
+    const transport = mcpTransports.get(sessionId);
+    if (!transport) {
+      console.log("[MCP] No transport found for sessionId:", sessionId);
+      return res.status(404).json({ error: "session not found" });
+    }
+
+    console.log("[MCP] Routing message to transport, sessionId:", sessionId);
+    await transport.handlePostMessage(req, res);
   });
 
   // ============ User Profile Routes (Protected) ============
