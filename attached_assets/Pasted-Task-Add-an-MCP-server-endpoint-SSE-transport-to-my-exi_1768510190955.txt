@@ -1,0 +1,67 @@
+Task: Add an MCP server endpoint (SSE transport) to my existing Express backend so OpenAI Agent Builder can load and call my tools.
+
+Current state: I already have REST tool endpoints under /api/tools/* protected by Bearer auth (TOOL_SECRET). These endpoints exist and work:
+
+POST /api/tools/discover_source_endpoints
+
+POST /api/tools/fetch_feed_items
+
+POST /api/tools/fetch_sitemap_urls
+
+POST /api/tools/discover_homepage_articles
+
+POST /api/tools/fetch_article
+
+POST /api/tools/fetch_articles_batch (optional; include if present)
+
+Goal: Implement an MCP server so Agent Builder can connect to it and “load tools”.
+
+Requirements:
+
+Add an SSE endpoint: GET /sse that serves an MCP server using SSE transport.
+
+The MCP server must expose tool names exactly:
+
+discover_source_endpoints
+
+fetch_feed_items
+
+fetch_sitemap_urls
+
+discover_homepage_articles
+
+fetch_article
+
+fetch_articles_batch (only if my REST endpoint exists)
+
+Each MCP tool handler should call the existing REST route handler logic.
+
+Simplest approach is: internally call the corresponding function implementation if available; otherwise make an internal HTTP call to http://localhost:<port>/api/tools/<tool> with the same JSON body and Bearer token.
+
+Use the same auth secret: require Authorization: Bearer <TOOL_SECRET> on GET /sse and on MCP tool calls. If missing/invalid return 401.
+
+Return tool outputs exactly as my REST tools already return (schema_version v1 + warnings/errors etc).
+
+Do not remove or change the existing /api/tools/* endpoints. This is only a wrapper so OpenAI can load tools via MCP.
+
+Add minimal logs so I can debug connection issues (log when /sse connects, and log each tool invocation name + status).
+
+Implementation notes:
+
+Use a standard Node MCP server library (official MCP SDK for Node if possible) with SSE transport.
+
+Make sure the server stays compatible with Express and does not break existing routes.
+
+Add a short README comment at the top explaining how to connect from Agent Builder: URL should be https://<repl>.replit.app/sse and auth token is TOOL_SECRET.
+
+Acceptance tests:
+
+Visiting /health still returns ok.
+
+Calling GET /sse without Authorization returns 401.
+
+Calling GET /sse with Authorization establishes an SSE stream (no crash).
+
+Agent Builder can connect to /sse and loads the tool list.
+
+Calling one tool from Agent Builder results in the same output as calling the REST tool directly.
