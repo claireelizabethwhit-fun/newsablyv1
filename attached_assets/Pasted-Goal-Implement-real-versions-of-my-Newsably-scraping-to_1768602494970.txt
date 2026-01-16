@@ -1,0 +1,77 @@
+Goal: Implement real versions of my Newsably scraping tools in my Express backend. They currently return placeholders / tool_not_implemented. This implementation MUST hard-limit work to the provided time_window (last 7 days) and MUST include safety caps so it can’t crawl the whole site.
+
+Endpoints to implement (Phase 1):
+
+POST /api/tools/discover_source_endpoints
+
+POST /api/tools/fetch_feed_items
+
+POST /api/tools/fetch_article
+(If fetch_articles_batch already exists, do not change it in this phase.)
+
+Auth (must match existing app):
+
+Require Authorization: Bearer <TOOL_SECRET> for all /api/tools/* routes.
+
+HARD COST / SCOPE GUARDRAILS (do not rely on the LLM):
+
+Every tool call must enforce:
+
+allowed_domains: reject off-domain URLs and reject redirects to off-domain.
+
+timeout_ms: use AbortController; return structured error on timeout.
+
+fetch_feed_items MUST:
+
+Parse RSS/Atom and FILTER items to time_window.start_date..end_date (YYYY-MM-DD inclusive).
+
+Drop items with missing/invalid dates (count in rejected.missing_date).
+
+Stop early when it has collected max_items_in_window items (add this input field; default 50; hard max 100).
+
+Also respect max_items (existing field) as an upper bound on total items inspected.
+
+fetch_article MUST:
+
+Enforce max_chars truncation of extracted text.
+
+Refuse to fetch if URL off-domain.
+
+Add global safety caps per request:
+
+max_requests_per_tool_call (default 5, hard max 10) — ensure no tool performs uncontrolled follow-up fetch loops.
+
+Implementation expectations:
+
+Use fetch (native) with AbortController.
+
+For RSS/Atom parsing use rss-parser (preferred).
+
+For HTML extraction use cheerio:
+
+Title priority: og:title, <title>, h1.
+
+Publish date priority: JSON-LD datePublished, meta article:published_time, <time datetime>. Normalize to YYYY-MM-DD.
+
+Main text: prefer <article> paragraphs; otherwise take visible <p> from main content container; remove nav/footer/script/style; join paragraphs; truncate to max_chars.
+
+Always return outputs exactly matching the tool schemas (schema_version v1, status_code, parsed_ok/extracted_ok flags, counts, notes/warnings/errors arrays). If failure, set parsed_ok/extracted_ok false and populate errors[].
+
+Add minimal structured logging per tool call: tool name, url/feed_url, status_code, items_in_window, rejected counts.
+
+Update the tool input schemas in code (and any validators) to include:
+
+max_items_in_window for fetch_feed_items (default 50, max 100)
+
+max_requests_per_tool_call for tools that may make more than 1 fetch (default 5, max 10)
+(Keep backward compatibility: if field missing, use defaults.)
+
+Acceptance tests to add (as curl examples in comments):
+
+Discover TechCrunch endpoints using homepage_url=https://techcrunch.com and allowed_domains=[techcrunch.com,www.techcrunch.com]
+
+Fetch feed items from returned feed URL for a 7-day window; verify returned items are within window and count <= max_items_in_window
+
+Fetch one returned article URL and verify extracted_text length <= max_chars and published_at is normalized
+
+Important: Do NOT return placeholder “tool_not_implemented” anymore unless code truly cannot execute. Do NOT add any crawling beyond RSS + single article fetch in Phase 1.
