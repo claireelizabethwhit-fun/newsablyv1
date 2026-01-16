@@ -1,60 +1,532 @@
 import { storage } from "./storage";
+import * as cheerio from "cheerio";
+import Parser from "rss-parser";
+import {
+  DEFAULTS,
+  safeFetch,
+  isDomainAllowed,
+  normalizeDate,
+  isDateInWindow,
+  getDefaultTimeWindow,
+  RequestCounter,
+  truncateText,
+  clamp,
+  extractDomain,
+} from "./tool-utils";
+
+const rssParser = new Parser({
+  timeout: DEFAULTS.TIMEOUT_MS,
+  headers: {
+    'User-Agent': 'Newsably/1.0 (News Aggregator)',
+  },
+});
 
 export interface ToolResponse {
   schema_version: string;
+  status_code: number;
   warnings: string[];
   errors: string[];
+  notes: string[];
   data?: unknown;
 }
 
-function createResponse(data?: unknown, warnings: string[] = [], errors: string[] = []): ToolResponse {
+function createResponse(
+  statusCode: number,
+  data?: unknown,
+  warnings: string[] = [],
+  errors: string[] = [],
+  notes: string[] = []
+): ToolResponse {
   return {
     schema_version: "v1",
+    status_code: statusCode,
     warnings,
     errors,
+    notes,
     ...(data !== undefined && { data })
   };
 }
 
-export async function discoverSourceEndpoints(params: { source_url?: string; industry?: string }): Promise<ToolResponse> {
+function logToolCall(
+  tool: string,
+  params: unknown,
+  result: { status_code: number; itemCount?: number; rejected?: Record<string, number> }
+) {
+  const p = params as Record<string, unknown>;
+  console.log(`[TOOL] ${tool}`, {
+    url: p.url || p.feed_url || p.homepage_url,
+    status_code: result.status_code,
+    ...(result.itemCount !== undefined && { items_in_window: result.itemCount }),
+    ...(result.rejected && { rejected: result.rejected }),
+  });
+}
+
+export interface DiscoverSourceEndpointsParams {
+  homepage_url?: string;
+  allowed_domains?: string[];
+  timeout_ms?: number;
+  max_requests_per_tool_call?: number;
+}
+
+export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsParams): Promise<ToolResponse> {
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const notes: string[] = [];
+
   try {
-    if (params.industry) {
-      const sources = await storage.getSourcesByIndustry(params.industry);
-      return createResponse(sources);
+    const { homepage_url, allowed_domains = [], timeout_ms = DEFAULTS.TIMEOUT_MS } = params;
+    const maxRequests = clamp(params.max_requests_per_tool_call ?? DEFAULTS.MAX_REQUESTS_PER_TOOL_CALL, 1, DEFAULTS.MAX_REQUESTS_HARD_MAX);
+    const requestCounter = new RequestCounter(maxRequests);
+
+    if (!homepage_url) {
+      const sources = await storage.getSources();
+      notes.push("No homepage_url provided, returning all configured sources from database");
+      logToolCall("discover_source_endpoints", params, { status_code: 200, itemCount: sources.length });
+      return createResponse(200, { sources, discovered_feeds: [], discovered_sitemaps: [] }, warnings, errors, notes);
     }
-    const sources = await storage.getSources();
-    return createResponse(sources);
+
+    if (allowed_domains.length > 0 && !isDomainAllowed(homepage_url, allowed_domains)) {
+      errors.push(`homepage_url domain not in allowed_domains`);
+      logToolCall("discover_source_endpoints", params, { status_code: 400 });
+      return createResponse(400, undefined, warnings, errors, notes);
+    }
+
+    if (!requestCounter.canMakeRequest()) {
+      errors.push("max_requests_per_tool_call exceeded");
+      logToolCall("discover_source_endpoints", params, { status_code: 429 });
+      return createResponse(429, undefined, warnings, errors, notes);
+    }
+
+    requestCounter.increment();
+    const result = await safeFetch(homepage_url, {
+      timeoutMs: timeout_ms,
+      allowedDomains: allowed_domains,
+    });
+
+    if (!result.ok) {
+      errors.push(result.error || `Failed to fetch homepage: HTTP ${result.status}`);
+      logToolCall("discover_source_endpoints", params, { status_code: result.status || 500 });
+      return createResponse(result.status || 500, undefined, warnings, errors, notes);
+    }
+
+    const $ = cheerio.load(result.text || "");
+    const discoveredFeeds: string[] = [];
+    const discoveredSitemaps: string[] = [];
+
+    $('link[type="application/rss+xml"], link[type="application/atom+xml"]').each((_, el) => {
+      const href = $(el).attr("href");
+      if (href) {
+        try {
+          const absoluteUrl = new URL(href, homepage_url).toString();
+          if (allowed_domains.length === 0 || isDomainAllowed(absoluteUrl, allowed_domains)) {
+            discoveredFeeds.push(absoluteUrl);
+          } else {
+            warnings.push(`Skipped off-domain feed: ${absoluteUrl}`);
+          }
+        } catch {
+          warnings.push(`Invalid feed URL: ${href}`);
+        }
+      }
+    });
+
+    $('link[rel="sitemap"], a[href*="sitemap"]').each((_, el) => {
+      const href = $(el).attr("href");
+      if (href && href.includes("sitemap")) {
+        try {
+          const absoluteUrl = new URL(href, homepage_url).toString();
+          if (allowed_domains.length === 0 || isDomainAllowed(absoluteUrl, allowed_domains)) {
+            if (!discoveredSitemaps.includes(absoluteUrl)) {
+              discoveredSitemaps.push(absoluteUrl);
+            }
+          }
+        } catch {
+          warnings.push(`Invalid sitemap URL: ${href}`);
+        }
+      }
+    });
+
+    const domain = extractDomain(homepage_url);
+    if (domain) {
+      const sources = await storage.getSources();
+      const matchingSource = sources.find(s => {
+        const sourceDomain = extractDomain(s.homepageUrl);
+        return sourceDomain === domain;
+      });
+
+      if (matchingSource) {
+        const sourceFeeds = matchingSource.seedRssUrls as string[] || [];
+        const sourceSitemaps = matchingSource.seedSitemapUrls as string[] || [];
+        
+        sourceFeeds.forEach(feed => {
+          if (!discoveredFeeds.includes(feed)) {
+            discoveredFeeds.push(feed);
+            notes.push(`Added feed from database: ${feed}`);
+          }
+        });
+
+        sourceSitemaps.forEach(sitemap => {
+          if (!discoveredSitemaps.includes(sitemap)) {
+            discoveredSitemaps.push(sitemap);
+            notes.push(`Added sitemap from database: ${sitemap}`);
+          }
+        });
+      }
+    }
+
+    notes.push(`Discovered ${discoveredFeeds.length} feeds and ${discoveredSitemaps.length} sitemaps`);
+    logToolCall("discover_source_endpoints", params, { status_code: 200, itemCount: discoveredFeeds.length });
+
+    return createResponse(200, {
+      homepage_url,
+      discovered_feeds: discoveredFeeds,
+      discovered_sitemaps: discoveredSitemaps,
+      requests_made: requestCounter.getCount(),
+    }, warnings, errors, notes);
+
   } catch (error) {
     console.error("Error in discoverSourceEndpoints:", error);
-    return createResponse(undefined, [], [(error as Error).message]);
+    errors.push((error as Error).message);
+    logToolCall("discover_source_endpoints", params, { status_code: 500 });
+    return createResponse(500, undefined, warnings, errors, notes);
   }
 }
 
-export async function fetchFeedItems(params: { feed_url?: string; limit?: number }): Promise<ToolResponse> {
-  return createResponse([], [], ["Feed fetching not yet implemented - placeholder"]);
+export interface FetchFeedItemsParams {
+  feed_url?: string;
+  allowed_domains?: string[];
+  time_window?: { start_date: string; end_date: string };
+  max_items?: number;
+  max_items_in_window?: number;
+  timeout_ms?: number;
+  max_requests_per_tool_call?: number;
+}
+
+export interface FeedItem {
+  title: string;
+  url: string;
+  published_at: string | null;
+  guid?: string;
+  description?: string;
+}
+
+export async function fetchFeedItems(params: FetchFeedItemsParams): Promise<ToolResponse> {
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const notes: string[] = [];
+
+  try {
+    const { feed_url, allowed_domains = [], timeout_ms = DEFAULTS.TIMEOUT_MS } = params;
+    const timeWindow = params.time_window || getDefaultTimeWindow();
+    const maxItems = clamp(params.max_items ?? 200, 1, 500);
+    const maxItemsInWindow = clamp(params.max_items_in_window ?? DEFAULTS.MAX_ITEMS_IN_WINDOW, 1, DEFAULTS.MAX_ITEMS_IN_WINDOW_HARD_MAX);
+    const maxRequests = clamp(params.max_requests_per_tool_call ?? DEFAULTS.MAX_REQUESTS_PER_TOOL_CALL, 1, DEFAULTS.MAX_REQUESTS_HARD_MAX);
+    
+    const requestCounter = new RequestCounter(maxRequests);
+    const rejected = {
+      missing_date: 0,
+      out_of_window: 0,
+      off_domain: 0,
+      invalid_url: 0,
+    };
+
+    if (!feed_url) {
+      errors.push("feed_url is required");
+      logToolCall("fetch_feed_items", params, { status_code: 400 });
+      return createResponse(400, undefined, warnings, errors, notes);
+    }
+
+    if (allowed_domains.length > 0 && !isDomainAllowed(feed_url, allowed_domains)) {
+      errors.push(`feed_url domain not in allowed_domains`);
+      logToolCall("fetch_feed_items", params, { status_code: 400 });
+      return createResponse(400, undefined, warnings, errors, notes);
+    }
+
+    if (!requestCounter.canMakeRequest()) {
+      errors.push("max_requests_per_tool_call exceeded");
+      logToolCall("fetch_feed_items", params, { status_code: 429 });
+      return createResponse(429, undefined, warnings, errors, notes);
+    }
+
+    requestCounter.increment();
+
+    let feed;
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeout_ms);
+      
+      feed = await rssParser.parseURL(feed_url);
+      clearTimeout(timeoutId);
+    } catch (parseError) {
+      errors.push(`Failed to parse feed: ${(parseError as Error).message}`);
+      logToolCall("fetch_feed_items", params, { status_code: 502, rejected });
+      return createResponse(502, { parsed_ok: false, items: [], rejected }, warnings, errors, notes);
+    }
+
+    const items: FeedItem[] = [];
+    let inspectedCount = 0;
+
+    for (const entry of feed.items) {
+      if (inspectedCount >= maxItems) {
+        notes.push(`Stopped after inspecting max_items (${maxItems})`);
+        break;
+      }
+      inspectedCount++;
+
+      if (items.length >= maxItemsInWindow) {
+        notes.push(`Collected max_items_in_window (${maxItemsInWindow}), stopping early`);
+        break;
+      }
+
+      const itemUrl = entry.link || entry.guid;
+      if (!itemUrl) {
+        rejected.invalid_url++;
+        continue;
+      }
+
+      if (allowed_domains.length > 0 && !isDomainAllowed(itemUrl, allowed_domains)) {
+        rejected.off_domain++;
+        continue;
+      }
+
+      const publishedAt = normalizeDate(entry.pubDate || entry.isoDate);
+      if (!publishedAt) {
+        rejected.missing_date++;
+        continue;
+      }
+
+      if (!isDateInWindow(publishedAt, timeWindow.start_date, timeWindow.end_date)) {
+        rejected.out_of_window++;
+        continue;
+      }
+
+      items.push({
+        title: entry.title || "Untitled",
+        url: itemUrl,
+        published_at: publishedAt,
+        guid: entry.guid,
+        description: entry.contentSnippet ? truncateText(entry.contentSnippet, 500) : undefined,
+      });
+    }
+
+    notes.push(`Feed: ${feed.title || "Unknown"}`);
+    notes.push(`Time window: ${timeWindow.start_date} to ${timeWindow.end_date}`);
+    notes.push(`Inspected ${inspectedCount} items, ${items.length} in window`);
+
+    logToolCall("fetch_feed_items", params, { status_code: 200, itemCount: items.length, rejected });
+
+    return createResponse(200, {
+      parsed_ok: true,
+      feed_title: feed.title,
+      feed_url,
+      time_window: timeWindow,
+      items,
+      items_in_window: items.length,
+      items_inspected: inspectedCount,
+      rejected,
+      requests_made: requestCounter.getCount(),
+    }, warnings, errors, notes);
+
+  } catch (error) {
+    console.error("Error in fetchFeedItems:", error);
+    errors.push((error as Error).message);
+    logToolCall("fetch_feed_items", params, { status_code: 500 });
+    return createResponse(500, undefined, warnings, errors, notes);
+  }
+}
+
+export interface FetchArticleParams {
+  url?: string;
+  allowed_domains?: string[];
+  max_chars?: number;
+  timeout_ms?: number;
+  max_requests_per_tool_call?: number;
+}
+
+export interface ExtractedArticle {
+  url: string;
+  title: string | null;
+  published_at: string | null;
+  extracted_text: string;
+  text_length: number;
+  truncated: boolean;
+}
+
+export async function fetchArticle(params: FetchArticleParams): Promise<ToolResponse> {
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const notes: string[] = [];
+
+  try {
+    const { url, allowed_domains = [], timeout_ms = DEFAULTS.TIMEOUT_MS } = params;
+    const maxChars = clamp(params.max_chars ?? DEFAULTS.MAX_CHARS, 100, DEFAULTS.MAX_CHARS_HARD_MAX);
+    const maxRequests = clamp(params.max_requests_per_tool_call ?? 1, 1, DEFAULTS.MAX_REQUESTS_HARD_MAX);
+    
+    const requestCounter = new RequestCounter(maxRequests);
+
+    if (!url) {
+      errors.push("url is required");
+      logToolCall("fetch_article", params, { status_code: 400 });
+      return createResponse(400, undefined, warnings, errors, notes);
+    }
+
+    if (allowed_domains.length > 0 && !isDomainAllowed(url, allowed_domains)) {
+      errors.push(`URL domain not in allowed_domains: ${extractDomain(url)}`);
+      logToolCall("fetch_article", params, { status_code: 400 });
+      return createResponse(400, undefined, warnings, errors, notes);
+    }
+
+    if (!requestCounter.canMakeRequest()) {
+      errors.push("max_requests_per_tool_call exceeded");
+      logToolCall("fetch_article", params, { status_code: 429 });
+      return createResponse(429, undefined, warnings, errors, notes);
+    }
+
+    requestCounter.increment();
+    const result = await safeFetch(url, {
+      timeoutMs: timeout_ms,
+      allowedDomains: allowed_domains,
+    });
+
+    if (!result.ok) {
+      errors.push(result.error || `Failed to fetch article: HTTP ${result.status}`);
+      logToolCall("fetch_article", params, { status_code: result.status || 500 });
+      return createResponse(result.status || 500, { extracted_ok: false }, warnings, errors, notes);
+    }
+
+    const $ = cheerio.load(result.text || "");
+
+    $("script, style, nav, footer, header, aside, .advertisement, .ads, .social-share, .comments").remove();
+
+    let title: string | null = null;
+    const ogTitle = $('meta[property="og:title"]').attr("content");
+    const htmlTitle = $("title").text();
+    const h1Title = $("h1").first().text();
+    title = ogTitle || htmlTitle || h1Title || null;
+    if (title) title = title.trim();
+
+    let publishedAt: string | null = null;
+
+    $('script[type="application/ld+json"]').each((_, el) => {
+      if (publishedAt) return;
+      try {
+        const json = JSON.parse($(el).html() || "");
+        const datePublished = json.datePublished || (Array.isArray(json) && json[0]?.datePublished);
+        if (datePublished) {
+          publishedAt = normalizeDate(datePublished);
+        }
+      } catch {}
+    });
+
+    if (!publishedAt) {
+      const metaDate = $('meta[property="article:published_time"]').attr("content") ||
+                       $('meta[name="pubdate"]').attr("content") ||
+                       $('meta[name="date"]').attr("content");
+      if (metaDate) {
+        publishedAt = normalizeDate(metaDate);
+      }
+    }
+
+    if (!publishedAt) {
+      const timeEl = $("time[datetime]").first().attr("datetime");
+      if (timeEl) {
+        publishedAt = normalizeDate(timeEl);
+      }
+    }
+
+    let paragraphs: string[] = [];
+    
+    const articleEl = $("article");
+    if (articleEl.length > 0) {
+      articleEl.find("p").each((_, el) => {
+        const text = $(el).text().trim();
+        if (text.length > 20) {
+          paragraphs.push(text);
+        }
+      });
+    }
+
+    if (paragraphs.length === 0) {
+      $("main p, .content p, .article-body p, .post-content p, [class*='article'] p").each((_, el) => {
+        const text = $(el).text().trim();
+        if (text.length > 20) {
+          paragraphs.push(text);
+        }
+      });
+    }
+
+    if (paragraphs.length === 0) {
+      $("p").each((_, el) => {
+        const text = $(el).text().trim();
+        if (text.length > 30) {
+          paragraphs.push(text);
+        }
+      });
+    }
+
+    let extractedText = paragraphs.join("\n\n");
+    const originalLength = extractedText.length;
+    const truncated = originalLength > maxChars;
+    
+    if (truncated) {
+      extractedText = extractedText.slice(0, maxChars);
+      const lastPeriod = extractedText.lastIndexOf(".");
+      if (lastPeriod > maxChars * 0.8) {
+        extractedText = extractedText.slice(0, lastPeriod + 1);
+      }
+    }
+
+    const article: ExtractedArticle = {
+      url: result.finalUrl || url,
+      title,
+      published_at: publishedAt,
+      extracted_text: extractedText,
+      text_length: extractedText.length,
+      truncated,
+    };
+
+    notes.push(`Extracted ${paragraphs.length} paragraphs`);
+    if (truncated) {
+      notes.push(`Text truncated from ${originalLength} to ${extractedText.length} chars`);
+    }
+    if (publishedAt) {
+      notes.push(`Published date: ${publishedAt}`);
+    } else {
+      warnings.push("Could not extract published date");
+    }
+
+    logToolCall("fetch_article", params, { status_code: 200 });
+
+    return createResponse(200, {
+      extracted_ok: true,
+      article,
+      requests_made: requestCounter.getCount(),
+    }, warnings, errors, notes);
+
+  } catch (error) {
+    console.error("Error in fetchArticle:", error);
+    errors.push((error as Error).message);
+    logToolCall("fetch_article", params, { status_code: 500 });
+    return createResponse(500, { extracted_ok: false }, warnings, errors, notes);
+  }
 }
 
 export async function fetchSitemapUrls(params: { sitemap_url?: string; limit?: number }): Promise<ToolResponse> {
-  return createResponse([], [], ["Sitemap fetching not yet implemented - placeholder"]);
+  return createResponse(501, [], [], ["Sitemap fetching not yet implemented - Phase 2"], []);
 }
 
 export async function discoverHomepageArticles(params: { homepage_url?: string; selectors?: string }): Promise<ToolResponse> {
-  return createResponse([], [], ["Homepage discovery not yet implemented - placeholder"]);
-}
-
-export async function fetchArticle(params: { url?: string }): Promise<ToolResponse> {
-  return createResponse(undefined, [], ["Article fetching not yet implemented - placeholder"]);
+  return createResponse(501, [], [], ["Homepage discovery not yet implemented - Phase 2"], []);
 }
 
 export async function fetchArticlesBatch(params: { urls?: string[] }): Promise<ToolResponse> {
-  return createResponse([], [], ["Batch article fetching not yet implemented - placeholder"]);
+  return createResponse(501, [], [], ["Batch article fetching not yet implemented - Phase 2"], []);
 }
 
 export const toolHandlers: Record<string, (params: Record<string, unknown>) => Promise<ToolResponse>> = {
-  discover_source_endpoints: discoverSourceEndpoints,
-  fetch_feed_items: fetchFeedItems,
+  discover_source_endpoints: discoverSourceEndpoints as (params: Record<string, unknown>) => Promise<ToolResponse>,
+  fetch_feed_items: fetchFeedItems as (params: Record<string, unknown>) => Promise<ToolResponse>,
   fetch_sitemap_urls: fetchSitemapUrls,
   discover_homepage_articles: discoverHomepageArticles,
-  fetch_article: fetchArticle,
+  fetch_article: fetchArticle as (params: Record<string, unknown>) => Promise<ToolResponse>,
   fetch_articles_batch: fetchArticlesBatch,
 };

@@ -7,12 +7,37 @@
  * Authentication:
  * Set Authorization header to: Bearer <TOOL_SECRET>
  * where TOOL_SECRET is your environment secret.
+ * 
+ * Test Examples (curl):
+ * 
+ * 1. Discover TechCrunch endpoints:
+ * curl -X POST https://<repl>.replit.app/api/tools/discover_source_endpoints \
+ *   -H "Authorization: Bearer $TOOL_SECRET" \
+ *   -H "Content-Type: application/json" \
+ *   -d '{"homepage_url":"https://techcrunch.com","allowed_domains":["techcrunch.com","www.techcrunch.com"]}'
+ * 
+ * 2. Fetch feed items for 7-day window:
+ * curl -X POST https://<repl>.replit.app/api/tools/fetch_feed_items \
+ *   -H "Authorization: Bearer $TOOL_SECRET" \
+ *   -H "Content-Type: application/json" \
+ *   -d '{"feed_url":"https://techcrunch.com/feed/","allowed_domains":["techcrunch.com"],"max_items_in_window":10}'
+ * 
+ * 3. Fetch article content:
+ * curl -X POST https://<repl>.replit.app/api/tools/fetch_article \
+ *   -H "Authorization: Bearer $TOOL_SECRET" \
+ *   -H "Content-Type: application/json" \
+ *   -d '{"url":"<article-url>","allowed_domains":["techcrunch.com"],"max_chars":5000}'
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import { z } from "zod";
 import { toolHandlers } from "./tool-handlers";
+
+const timeWindowSchema = z.object({
+  start_date: z.string().describe("Start date in YYYY-MM-DD format (inclusive)"),
+  end_date: z.string().describe("End date in YYYY-MM-DD format (inclusive)"),
+}).optional().describe("Time window for filtering items. Defaults to last 7 days.");
 
 export function createMcpServer(): McpServer {
   const server = new McpServer({
@@ -22,10 +47,12 @@ export function createMcpServer(): McpServer {
 
   server.tool(
     "discover_source_endpoints",
-    "Discover available news source endpoints. Can filter by industry.",
+    "Discover available news source endpoints (RSS feeds, sitemaps) from a homepage URL or get all configured sources.",
     {
-      source_url: z.string().optional().describe("Optional source URL to check"),
-      industry: z.string().optional().describe("Filter sources by industry (e.g., 'technology', 'finance')"),
+      homepage_url: z.string().optional().describe("Homepage URL to discover feeds from (e.g., https://techcrunch.com)"),
+      allowed_domains: z.array(z.string()).optional().describe("List of allowed domains for URL validation (e.g., ['techcrunch.com', 'www.techcrunch.com'])"),
+      timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000, max: 30000)"),
+      max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 5, max: 10)"),
     },
     async (params) => {
       console.log("[MCP] Tool invoked: discover_source_endpoints");
@@ -39,10 +66,15 @@ export function createMcpServer(): McpServer {
 
   server.tool(
     "fetch_feed_items",
-    "Fetch items from an RSS or Atom feed URL.",
+    "Fetch and parse items from an RSS or Atom feed URL, filtered by time window.",
     {
-      feed_url: z.string().optional().describe("The RSS/Atom feed URL to fetch"),
-      limit: z.number().optional().describe("Maximum number of items to return"),
+      feed_url: z.string().describe("The RSS/Atom feed URL to fetch (required)"),
+      allowed_domains: z.array(z.string()).optional().describe("List of allowed domains for URL validation"),
+      time_window: timeWindowSchema,
+      max_items: z.number().optional().describe("Maximum total items to inspect (default: 200, max: 500)"),
+      max_items_in_window: z.number().optional().describe("Maximum items to return within time window (default: 50, max: 100)"),
+      timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
+      max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 5, max: 10)"),
     },
     async (params) => {
       console.log("[MCP] Tool invoked: fetch_feed_items");
@@ -56,7 +88,7 @@ export function createMcpServer(): McpServer {
 
   server.tool(
     "fetch_sitemap_urls",
-    "Fetch URLs from a sitemap XML file.",
+    "Fetch URLs from a sitemap XML file. (Phase 2 - Not yet implemented)",
     {
       sitemap_url: z.string().optional().describe("The sitemap URL to fetch"),
       limit: z.number().optional().describe("Maximum number of URLs to return"),
@@ -73,7 +105,7 @@ export function createMcpServer(): McpServer {
 
   server.tool(
     "discover_homepage_articles",
-    "Discover article links from a news site homepage.",
+    "Discover article links from a news site homepage. (Phase 2 - Not yet implemented)",
     {
       homepage_url: z.string().optional().describe("The homepage URL to scrape"),
       selectors: z.string().optional().describe("CSS selectors to find article links"),
@@ -90,9 +122,13 @@ export function createMcpServer(): McpServer {
 
   server.tool(
     "fetch_article",
-    "Fetch and extract content from a single article URL.",
+    "Fetch and extract content from a single article URL. Extracts title, published date, and main text.",
     {
-      url: z.string().optional().describe("The article URL to fetch"),
+      url: z.string().describe("The article URL to fetch (required)"),
+      allowed_domains: z.array(z.string()).optional().describe("List of allowed domains for URL validation"),
+      max_chars: z.number().optional().describe("Maximum characters to extract (default: 10000, max: 50000)"),
+      timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
+      max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 1, max: 10)"),
     },
     async (params) => {
       console.log("[MCP] Tool invoked: fetch_article");
@@ -106,7 +142,7 @@ export function createMcpServer(): McpServer {
 
   server.tool(
     "fetch_articles_batch",
-    "Fetch and extract content from multiple article URLs in batch.",
+    "Fetch and extract content from multiple article URLs in batch. (Phase 2 - Not yet implemented)",
     {
       urls: z.array(z.string()).optional().describe("Array of article URLs to fetch"),
     },
