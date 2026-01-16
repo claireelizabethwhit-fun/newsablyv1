@@ -16,7 +16,7 @@ import {
   type PasswordResetToken, type InsertPasswordResetToken
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, inArray } from "drizzle-orm";
 
 export interface IStorage {
   // Users
@@ -26,6 +26,7 @@ export interface IStorage {
   updateUserLastLogin(id: number): Promise<void>;
   updateUserEmail(id: number, email: string): Promise<void>;
   updateUserPassword(id: number, passwordHash: string): Promise<void>;
+  deleteUserAccount(userId: number): Promise<void>;
   
   // User Profiles
   getUserProfile(userId: number): Promise<UserProfile | undefined>;
@@ -378,6 +379,54 @@ export class DatabaseStorage implements IStorage {
 
   async invalidateUserPasswordResetTokens(userId: number): Promise<void> {
     await db.update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.userId, userId));
+  }
+
+  async deleteUserAccount(userId: number): Promise<void> {
+    await db.transaction(async (tx) => {
+      // Get all reports for this user
+      const userReports = await tx.select({ id: reports.id }).from(reports).where(eq(reports.userId, userId));
+      const reportIds = userReports.map(r => r.id);
+
+      if (reportIds.length > 0) {
+        // Get all report runs for these reports
+        const userReportRuns = await tx.select({ id: reportRuns.id }).from(reportRuns).where(inArray(reportRuns.reportId, reportIds));
+        const reportRunIds = userReportRuns.map(rr => rr.id);
+
+        if (reportRunIds.length > 0) {
+          // Get all source runs for these report runs
+          const userSourceRuns = await tx.select({ id: sourceRuns.id }).from(sourceRuns).where(inArray(sourceRuns.reportRunId, reportRunIds));
+          const sourceRunIds = userSourceRuns.map(sr => sr.id);
+
+          if (sourceRunIds.length > 0) {
+            // Delete tool calls (depends on source runs)
+            await tx.delete(toolCalls).where(inArray(toolCalls.sourceRunId, sourceRunIds));
+            // Delete article summaries (depends on source runs)
+            await tx.delete(articleSummaries).where(inArray(articleSummaries.sourceRunId, sourceRunIds));
+          }
+
+          // Delete agent calls (depends on report runs)
+          await tx.delete(agentCalls).where(inArray(agentCalls.reportRunId, reportRunIds));
+          // Delete report outputs (depends on report runs)
+          await tx.delete(reportOutputs).where(inArray(reportOutputs.reportRunId, reportRunIds));
+          // Delete source runs (depends on report runs)
+          await tx.delete(sourceRuns).where(inArray(sourceRuns.reportRunId, reportRunIds));
+        }
+
+        // Delete report runs (depends on reports)
+        await tx.delete(reportRuns).where(inArray(reportRuns.reportId, reportIds));
+      }
+
+      // Delete reports (depends on user)
+      await tx.delete(reports).where(eq(reports.userId, userId));
+      // Delete feature interest clicks (depends on user)
+      await tx.delete(featureInterestClicks).where(eq(featureInterestClicks.userId, userId));
+      // Delete password reset tokens (depends on user)
+      await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+      // Delete user profile (depends on user)
+      await tx.delete(userProfiles).where(eq(userProfiles.userId, userId));
+      // Finally delete the user
+      await tx.delete(users).where(eq(users.id, userId));
+    });
   }
 }
 

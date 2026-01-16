@@ -320,6 +320,7 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
             onBack={handleBackFromAccount}
             scrollToEmailSection={scrollToEmailSection}
             onEmailEnabled={handleEmailEnabled}
+            onLogout={onLogout}
           />
         ) : showInsightsDetail && currentReportId ? (
           <InsightsDetailView 

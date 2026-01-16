@@ -645,6 +645,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Delete account - permanently delete user and all associated data
+  app.delete("/api/account", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      await storage.deleteUserAccount(userId);
+
+      // Destroy session
+      req.session.destroy((err) => {
+        if (err) {
+          console.error("Error destroying session after account deletion:", err);
+        }
+        res.clearCookie('connect.sid');
+        res.json({ message: "Account deleted successfully" });
+      });
+    } catch (error) {
+      console.error("Error deleting account:", error);
+      res.status(500).json({ message: "Failed to delete account" });
+    }
+  });
+
   // Forgot password - request reset email
   app.post("/api/auth/forgot-password", async (req, res) => {
     try {

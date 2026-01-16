@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Mail, Lock, Bell, Loader2 } from 'lucide-react';
+import { ArrowLeft, Mail, Lock, Bell, Loader2, Trash2, AlertTriangle } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -11,15 +11,27 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from './ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
 
 export interface ManageAccountViewProps {
   onBack: (enabledNotifications?: boolean) => void;
   scrollToEmailSection?: boolean;
   onEmailEnabled?: () => void;
+  onLogout?: () => void;
 }
 
-export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled }: ManageAccountViewProps) {
+export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled, onLogout }: ManageAccountViewProps) {
   const emailSectionRef = React.useRef<HTMLDivElement>(null);
   const [hasEnabledNotification, setHasEnabledNotification] = React.useState(false);
   const [email, setEmail] = useState('');
@@ -37,6 +49,9 @@ export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled
   const [productUpdates, setProductUpdates] = useState(false);
   const [showNotificationDialog, setShowNotificationDialog] = useState(false);
   const [selectedNotification, setSelectedNotification] = useState('');
+  const [showDeleteDialog1, setShowDeleteDialog1] = useState(false);
+  const [showDeleteDialog2, setShowDeleteDialog2] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const notificationDisplayMap: Record<string, string> = {
     'daily_reports': 'Daily Reports',
@@ -66,6 +81,38 @@ export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled
 
   const handleBack = () => {
     onBack(hasEnabledNotification);
+  };
+
+  const handleDeleteAccountStep1 = () => {
+    setShowDeleteDialog1(true);
+  };
+
+  const handleDeleteAccountStep2 = () => {
+    setShowDeleteDialog1(false);
+    setShowDeleteDialog2(true);
+  };
+
+  const handleDeleteAccountConfirm = async () => {
+    setDeletingAccount(true);
+    try {
+      const response = await fetch('/api/account', {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      
+      if (response.ok) {
+        toast.success('Your account has been deleted.');
+        setShowDeleteDialog2(false);
+        onLogout?.();
+      } else {
+        const data = await response.json();
+        toast.error(data.message || 'Failed to delete account');
+      }
+    } catch (error) {
+      toast.error('An error occurred while deleting your account.');
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   useEffect(() => {
@@ -368,6 +415,30 @@ export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled
             </div>
           </div>
         </div>
+
+        <div className="bg-white rounded-[20px] p-6 border border-red-200 shadow-sm">
+          <div className="mb-5">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 bg-red-50 rounded-[12px] flex items-center justify-center flex-shrink-0">
+                <Trash2 className="w-5 h-5 text-red-500" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-[#0F172A]">Delete Account</h3>
+              </div>
+            </div>
+            <p className="text-sm text-[#64748B] mb-4">
+              Permanently delete your account and all associated data. This action cannot be undone.
+            </p>
+          </div>
+          
+          <Button 
+            variant="outline"
+            onClick={handleDeleteAccountStep1}
+            className="w-full border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700 rounded-[12px]"
+          >
+            Delete My Account
+          </Button>
+        </div>
       </div>
 
       {/* Notification Coming Soon Dialog */}
@@ -389,6 +460,67 @@ export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Delete Account Confirmation - Step 1 */}
+      <AlertDialog open={showDeleteDialog1} onOpenChange={setShowDeleteDialog1}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-red-500" />
+              Delete Account?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete your account? This will permanently remove your profile, preferences, and all your reports.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteAccountStep2}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              Yes, Continue
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Delete Account Confirmation - Step 2 (Final) */}
+      <AlertDialog open={showDeleteDialog2} onOpenChange={setShowDeleteDialog2}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-red-600">
+              <AlertTriangle className="w-5 h-5" />
+              This Cannot Be Undone
+            </AlertDialogTitle>
+            <AlertDialogDescription className="space-y-2">
+              <p>This is your final confirmation. Once deleted:</p>
+              <ul className="list-disc list-inside text-sm space-y-1 mt-2">
+                <li>Your account will be permanently deleted</li>
+                <li>All your reports and data will be erased</li>
+                <li>You will not be able to recover any information</li>
+              </ul>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingAccount}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteAccountConfirm}
+              disabled={deletingAccount}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              {deletingAccount ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                'Delete Permanently'
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
