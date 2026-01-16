@@ -11,8 +11,12 @@ import { createMcpServer, SSEServerTransport } from "./mcp-server";
 
 const SALT_ROUNDS = 10;
 
-// Store active MCP transports by sessionId
+// Store active MCP transports and servers by sessionId
 const mcpTransports = new Map<string, SSEServerTransport>();
+const mcpServers = new Map<string, ReturnType<typeof createMcpServer>>();
+
+// Grace period for session cleanup (5 seconds) to handle late messages
+const SESSION_CLEANUP_DELAY = 5000;
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // ============ Tools Router (Protected by TOOL_SECRET) ============
@@ -46,25 +50,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const server = createMcpServer();
     const transport = new SSEServerTransport("/api/messages", res);
     
-    // Store transport by sessionId for message routing
+    // Store transport and server by sessionId for message routing
     const sessionId = transport.sessionId;
     mcpTransports.set(sessionId, transport);
-    console.log("[MCP] Transport registered with sessionId:", sessionId);
+    mcpServers.set(sessionId, server);
+    console.log("[MCP] Session created:", sessionId);
+    console.log("[MCP] Active sessions:", Array.from(mcpTransports.keys()));
     
     await server.connect(transport);
 
     req.on("close", () => {
       console.log("[MCP] SSE connection closed, sessionId:", sessionId);
-      mcpTransports.delete(sessionId);
+      // Add grace period before cleanup to allow for any pending messages
+      setTimeout(() => {
+        if (mcpTransports.has(sessionId)) {
+          console.log("[MCP] Cleaning up session after grace period:", sessionId);
+          mcpTransports.delete(sessionId);
+          mcpServers.delete(sessionId);
+        }
+      }, SESSION_CLEANUP_DELAY);
     });
   });
 
   // MCP messages handler - shared logic for message routing
   const handleMcpMessage = async (req: Request, res: Response) => {
+    // Always return JSON content type
+    res.setHeader('Content-Type', 'application/json');
+    
     const authHeader = req.headers.authorization;
     const toolSecret = process.env.TOOL_SECRET;
 
     console.log("[MCP] Message request received:", req.method, req.url);
+    console.log("[MCP] Request headers:", JSON.stringify({
+      'content-type': req.headers['content-type'],
+      'authorization': authHeader ? 'Bearer ***' : 'missing'
+    }));
 
     if (!toolSecret || !authHeader || !authHeader.startsWith("Bearer ") || authHeader.substring(7) !== toolSecret) {
       console.log("[MCP] Message request rejected: invalid authorization");
@@ -77,20 +97,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(400).json({ error: "missing sessionId" });
     }
 
+    console.log("[MCP] Looking up session:", sessionId);
+    console.log("[MCP] Active sessions:", Array.from(mcpTransports.keys()));
+
     const transport = mcpTransports.get(sessionId);
     if (!transport) {
       console.log("[MCP] Session expired or not found:", sessionId);
-      console.log("[MCP] Active sessions:", Array.from(mcpTransports.keys()));
       return res.status(410).json({ error: "session expired or not found", sessionId });
     }
 
     console.log("[MCP] Routing message to transport, sessionId:", sessionId);
     try {
       await transport.handlePostMessage(req, res);
+      console.log("[MCP] Message handled successfully");
     } catch (error) {
       console.error("[MCP] Error handling message:", error);
       if (!res.headersSent) {
-        res.status(500).json({ error: "internal server error" });
+        res.status(500).json({ error: "internal server error", details: String(error) });
       }
     }
   };

@@ -12,7 +12,15 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 app.use(cors());
-app.use(express.json());
+
+// Skip JSON parsing for MCP messages endpoint - the MCP SDK needs raw body stream
+app.use((req, res, next) => {
+  if (req.path === '/api/messages') {
+    return next();
+  }
+  express.json()(req, res, next);
+});
+
 app.use(express.urlencoded({ extended: false }));
 
 // Session configuration
