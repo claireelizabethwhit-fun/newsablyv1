@@ -59,29 +59,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
-  app.post("/api/messages", async (req: Request, res: Response) => {
+  // MCP messages handler - shared logic for message routing
+  const handleMcpMessage = async (req: Request, res: Response) => {
     const authHeader = req.headers.authorization;
     const toolSecret = process.env.TOOL_SECRET;
 
+    console.log("[MCP] Message request received:", req.method, req.url);
+
     if (!toolSecret || !authHeader || !authHeader.startsWith("Bearer ") || authHeader.substring(7) !== toolSecret) {
+      console.log("[MCP] Message request rejected: invalid authorization");
       return res.status(401).json({ error: "unauthorized" });
     }
 
     const sessionId = req.query.sessionId as string;
     if (!sessionId) {
-      console.log("[MCP] Messages request missing sessionId");
+      console.log("[MCP] Message request missing sessionId");
       return res.status(400).json({ error: "missing sessionId" });
     }
 
     const transport = mcpTransports.get(sessionId);
     if (!transport) {
-      console.log("[MCP] No transport found for sessionId:", sessionId);
-      return res.status(404).json({ error: "session not found" });
+      console.log("[MCP] Session expired or not found:", sessionId);
+      console.log("[MCP] Active sessions:", Array.from(mcpTransports.keys()));
+      return res.status(410).json({ error: "session expired or not found", sessionId });
     }
 
     console.log("[MCP] Routing message to transport, sessionId:", sessionId);
-    await transport.handlePostMessage(req, res);
-  });
+    try {
+      await transport.handlePostMessage(req, res);
+    } catch (error) {
+      console.error("[MCP] Error handling message:", error);
+      if (!res.headersSent) {
+        res.status(500).json({ error: "internal server error" });
+      }
+    }
+  };
+
+  // Support both POST and GET for /api/messages (MCP SSE transport)
+  app.post("/api/messages", handleMcpMessage);
+  app.get("/api/messages", handleMcpMessage);
 
   // ============ User Profile Routes (Protected) ============
   
