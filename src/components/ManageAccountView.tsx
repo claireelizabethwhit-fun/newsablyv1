@@ -477,7 +477,8 @@ export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteAccountStep2}
-              className="bg-red-600 hover:bg-red-700 text-white"
+              style={{ backgroundColor: '#dc2626', color: 'white' }}
+              className="hover:bg-red-700"
             >
               Yes, Continue
             </AlertDialogAction>
@@ -507,7 +508,8 @@ export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled
             <AlertDialogAction
               onClick={handleDeleteAccountConfirm}
               disabled={deletingAccount}
-              className="bg-red-600 hover:bg-red-700 text-white"
+              style={{ backgroundColor: '#dc2626', color: 'white' }}
+              className="hover:bg-red-700"
             >
               {deletingAccount ? (
                 <>
