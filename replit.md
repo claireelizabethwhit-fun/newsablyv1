@@ -49,14 +49,21 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
 - **Endpoint**: `GET /api/sse` (SSE transport)
 - **Authentication**: Bearer token via `TOOL_SECRET` environment variable
 - **Connection URL**: `https://<your-repl>.replit.app/api/sse`
-- **Available Tools**:
-  - `discover_source_endpoints` - Discover available news sources
-  - `fetch_feed_items` - Fetch items from RSS/Atom feeds
+- **Available Tools (Phase 1 - Implemented)**:
+  - `discover_source_endpoints` - Discover RSS/Atom feeds and sitemaps from homepage URL
+  - `fetch_feed_items` - Parse RSS/Atom feeds with time window filtering (7-day default)
+  - `fetch_article` - Extract article content (title, published date, text)
+- **Available Tools (Phase 2 - Placeholder)**:
   - `fetch_sitemap_urls` - Fetch URLs from sitemaps
   - `discover_homepage_articles` - Discover articles from homepage
-  - `fetch_article` - Fetch single article content
   - `fetch_articles_batch` - Batch fetch multiple articles
-- **Implementation**: `server/mcp-server.ts` and `server/tool-handlers.ts`
+- **Implementation**: `server/mcp-server.ts`, `server/tool-handlers.ts`, `server/tool-utils.ts`
+- **Safety Guardrails**:
+  - `allowed_domains` - Validates URLs against allowed domain list, rejects off-domain URLs and redirects
+  - `timeout_ms` - Request timeout with AbortController (default 10s)
+  - `max_items_in_window` - Caps returned feed items (default 50, max 100)
+  - `max_requests_per_tool_call` - Limits HTTP requests per call (default 5, max 10)
+  - `max_chars` - Truncates extracted article text (default 10000, max 50000)
 
 ### Authentication
 - Session-based authentication using express-session
