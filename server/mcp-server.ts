@@ -47,10 +47,10 @@ export function createMcpServer(): McpServer {
 
   server.tool(
     "discover_source_endpoints",
-    "Discover available news source endpoints (RSS feeds, sitemaps) from a homepage URL or get all configured sources.",
+    "Discover available news source endpoints (RSS feeds, sitemaps) from a homepage URL. Returns structured robots_txt and homepage_discovery objects.",
     {
-      homepage_url: z.string().optional().describe("Homepage URL to discover feeds from (e.g., https://techcrunch.com)"),
-      allowed_domains: z.array(z.string()).optional().describe("List of allowed domains for URL validation (e.g., ['techcrunch.com', 'www.techcrunch.com'])"),
+      homepage_url: z.string().describe("Homepage URL to discover feeds from (required, e.g., https://techcrunch.com)"),
+      allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one, e.g., ['techcrunch.com', 'www.techcrunch.com'])"),
       timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000, max: 30000)"),
       max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 5, max: 10)"),
       max_candidates_per_type: z.number().optional().describe("Maximum candidates to return per type (feeds, sitemaps). Default: 50, max: 100"),

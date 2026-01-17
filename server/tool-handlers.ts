@@ -71,35 +71,87 @@ export interface DiscoverSourceEndpointsParams {
   max_candidates_per_type?: number;
 }
 
+interface RobotsTxtResult {
+  checked: boolean;
+  status: string;
+}
+
+interface HomepageDiscoveryResult {
+  checked: boolean;
+  discovered_feeds: string[];
+  discovered_sitemaps: string[];
+  total_feeds_found: number;
+  total_sitemaps_found: number;
+  max_candidates_per_type: number;
+  requests_made: number;
+}
+
+function createEmptyDiscoveryResult(maxCandidates: number): { robots_txt: RobotsTxtResult; homepage_discovery: HomepageDiscoveryResult } {
+  return {
+    robots_txt: { checked: false, status: "not_implemented" },
+    homepage_discovery: {
+      checked: false,
+      discovered_feeds: [],
+      discovered_sitemaps: [],
+      total_feeds_found: 0,
+      total_sitemaps_found: 0,
+      max_candidates_per_type: maxCandidates,
+      requests_made: 0,
+    },
+  };
+}
+
 export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsParams): Promise<ToolResponse> {
   const startTime = Date.now();
   const warnings: string[] = [];
   const errors: string[] = [];
   const notes: string[] = [];
 
+  const maxCandidates = clamp(params.max_candidates_per_type ?? DEFAULTS.MAX_CANDIDATES_PER_TYPE, 1, DEFAULTS.MAX_CANDIDATES_PER_TYPE_HARD_MAX);
+
   try {
     const { homepage_url, allowed_domains = [], timeout_ms = DEFAULTS.TIMEOUT_MS } = params;
     const maxRequests = clamp(params.max_requests_per_tool_call ?? DEFAULTS.MAX_REQUESTS_PER_TOOL_CALL, 1, DEFAULTS.MAX_REQUESTS_HARD_MAX);
-    const maxCandidates = clamp(params.max_candidates_per_type ?? DEFAULTS.MAX_CANDIDATES_PER_TYPE, 1, DEFAULTS.MAX_CANDIDATES_PER_TYPE_HARD_MAX);
     const requestCounter = new RequestCounter(maxRequests);
 
     if (!homepage_url) {
-      const sources = await storage.getSources();
-      notes.push("No homepage_url provided, returning all configured sources from database");
-      logToolCall("discover_source_endpoints", params, { status_code: 200, itemCount: sources.length, duration_ms: Date.now() - startTime });
-      return createResponse(200, { sources, homepage_checked: false, discovered_feeds: [], discovered_sitemaps: [] }, warnings, errors, notes);
+      errors.push("homepage_url is required");
+      logToolCall("discover_source_endpoints", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_url" });
+      return createResponse(400, {
+        homepage_url: null,
+        allowed_domains: allowed_domains,
+        ...createEmptyDiscoveryResult(maxCandidates),
+      }, warnings, errors, notes);
     }
 
-    if (allowed_domains.length > 0 && !isDomainAllowed(homepage_url, allowed_domains)) {
+    if (allowed_domains.length === 0) {
+      errors.push("allowed_domains is required (at least one domain)");
+      logToolCall("discover_source_endpoints", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_allowed_domains" });
+      return createResponse(400, {
+        homepage_url,
+        allowed_domains: [],
+        ...createEmptyDiscoveryResult(maxCandidates),
+      }, warnings, errors, notes);
+    }
+
+    if (!isDomainAllowed(homepage_url, allowed_domains)) {
       errors.push(`homepage_url domain not in allowed_domains`);
       logToolCall("discover_source_endpoints", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "off_domain" });
-      return createResponse(400, { homepage_checked: false }, warnings, errors, notes);
+      return createResponse(400, {
+        homepage_url,
+        allowed_domains,
+        ...createEmptyDiscoveryResult(maxCandidates),
+      }, warnings, errors, notes);
     }
 
     if (!requestCounter.canMakeRequest()) {
       errors.push("max_requests_per_tool_call exceeded");
       logToolCall("discover_source_endpoints", params, { status_code: 429, duration_ms: Date.now() - startTime, error_code: "rate_limited" });
-      return createResponse(429, { homepage_checked: false }, warnings, errors, notes);
+      return createResponse(429, {
+        homepage_url,
+        allowed_domains,
+        ...createEmptyDiscoveryResult(maxCandidates),
+      }, warnings, errors, notes);
     }
 
     requestCounter.increment();
@@ -111,7 +163,20 @@ export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsPar
     if (!result.ok) {
       errors.push(result.error || `Failed to fetch homepage: HTTP ${result.status}`);
       logToolCall("discover_source_endpoints", params, { status_code: result.status || 500, duration_ms: Date.now() - startTime, error_code: "fetch_failed" });
-      return createResponse(result.status || 500, { homepage_checked: false }, warnings, errors, notes);
+      return createResponse(result.status || 500, {
+        homepage_url,
+        allowed_domains,
+        robots_txt: { checked: false, status: "not_implemented" },
+        homepage_discovery: {
+          checked: false,
+          discovered_feeds: [],
+          discovered_sitemaps: [],
+          total_feeds_found: 0,
+          total_sitemaps_found: 0,
+          max_candidates_per_type: maxCandidates,
+          requests_made: requestCounter.getCount(),
+        },
+      }, warnings, errors, notes);
     }
 
     const $ = cheerio.load(result.text || "");
@@ -123,7 +188,7 @@ export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsPar
       if (href) {
         try {
           const absoluteUrl = new URL(href, homepage_url).toString();
-          if (allowed_domains.length === 0 || isDomainAllowed(absoluteUrl, allowed_domains)) {
+          if (isDomainAllowed(absoluteUrl, allowed_domains)) {
             discoveredFeeds.push(absoluteUrl);
           } else {
             warnings.push(`Skipped off-domain feed: ${absoluteUrl}`);
@@ -139,7 +204,7 @@ export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsPar
       if (href && href.includes("sitemap")) {
         try {
           const absoluteUrl = new URL(href, homepage_url).toString();
-          if (allowed_domains.length === 0 || isDomainAllowed(absoluteUrl, allowed_domains)) {
+          if (isDomainAllowed(absoluteUrl, allowed_domains)) {
             if (!discoveredSitemaps.includes(absoluteUrl)) {
               discoveredSitemaps.push(absoluteUrl);
             }
@@ -195,20 +260,28 @@ export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsPar
 
     return createResponse(200, {
       homepage_url,
-      homepage_checked: true,
-      discovered_feeds: cappedFeeds,
-      discovered_sitemaps: cappedSitemaps,
-      total_feeds_found: totalFeeds,
-      total_sitemaps_found: totalSitemaps,
-      max_candidates_per_type: maxCandidates,
-      requests_made: requestCounter.getCount(),
+      allowed_domains,
+      robots_txt: { checked: false, status: "not_implemented" },
+      homepage_discovery: {
+        checked: true,
+        discovered_feeds: cappedFeeds,
+        discovered_sitemaps: cappedSitemaps,
+        total_feeds_found: totalFeeds,
+        total_sitemaps_found: totalSitemaps,
+        max_candidates_per_type: maxCandidates,
+        requests_made: requestCounter.getCount(),
+      },
     }, warnings, errors, notes);
 
   } catch (error) {
     console.error("Error in discoverSourceEndpoints:", error);
     errors.push((error as Error).message);
     logToolCall("discover_source_endpoints", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
-    return createResponse(500, { homepage_checked: false }, warnings, errors, notes);
+    return createResponse(500, {
+      homepage_url: params.homepage_url || null,
+      allowed_domains: params.allowed_domains || [],
+      ...createEmptyDiscoveryResult(maxCandidates),
+    }, warnings, errors, notes);
   }
 }
 
