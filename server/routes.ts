@@ -756,23 +756,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { email, password, name, industry, industryDefinition, subtopics, roleLevel, geography } = req.body;
       
+      // Debug logging to track what data is received
+      console.log("[ONBOARDING] Received request:", {
+        email: email ? `${email.substring(0, 3)}...` : undefined,
+        hasPassword: !!password,
+        name,
+        industry,
+        industryDefinition: industryDefinition ? industryDefinition.substring(0, 50) : undefined,
+        subtopics,
+        roleLevel,
+        geography,
+      });
+      
       // Validate required fields
       if (!email || !password) {
+        console.log("[ONBOARDING] Validation failed: Email and password required");
         return res.status(400).json({ message: "Email and password are required" });
       }
       if (!name) {
+        console.log("[ONBOARDING] Validation failed: Name required");
         return res.status(400).json({ message: "Name is required" });
       }
       if (!industry) {
+        console.log("[ONBOARDING] Validation failed: Industry required");
         return res.status(400).json({ message: "Industry is required" });
       }
       if (!subtopics || subtopics.length === 0) {
+        console.log("[ONBOARDING] Validation failed: Subtopics required");
         return res.status(400).json({ message: "At least one topic is required" });
       }
       if (!roleLevel) {
+        console.log("[ONBOARDING] Validation failed: Role level required");
         return res.status(400).json({ message: "Role level is required" });
       }
       if (!geography) {
+        console.log("[ONBOARDING] Validation failed: Geography required");
         return res.status(400).json({ message: "Geography is required" });
       }
       
