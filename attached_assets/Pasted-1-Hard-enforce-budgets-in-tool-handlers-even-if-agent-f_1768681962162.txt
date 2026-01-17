@@ -1,0 +1,85 @@
+1) Hard-enforce budgets in tool handlers (even if agent forgets)
+
+Verify/implement hard clamps in code (not just schema descriptions):
+
+fetch_feed_items
+
+Clamp: max_items <= 500, max_items_in_window <= 100
+
+Enforce time_window filtering strictly (drop missing/invalid dates by default)
+
+Stop early once max_items_in_window is reached
+
+fetch_article
+
+Clamp: max_chars <= 50000 (and default 10,000)
+
+Enforce domain allowlist and reject off-domain redirects
+
+All tools
+
+Enforce timeout_ms via AbortController and return structured JSON errors (never throw uncaught)
+
+Enforce max_requests_per_tool_call and never loop beyond it
+
+Why: these are your “seatbelts” for cost and runaway fetches.
+
+2) Make allowed_domains required (or default to deny)
+
+Update tool input schemas (Zod) to require allowed_domains for:
+
+fetch_feed_items
+
+fetch_article
+(and ideally discovery tools too)
+
+If you don’t want to require it, then code should return a clear structured error if missing (fail closed).
+
+Why: prevents accidental off-domain fetch and makes behavior deterministic.
+
+3) Ensure discovery tool returns booleans consistently
+
+Your output sometimes had invalid JSON like:
+"robots_txt_checked","homepage_checked"
+
+Fix at source: in discover_source_endpoints output, always include:
+
+robots_txt.checked (boolean)
+
+homepage_discovery.checked (boolean)
+
+And/or if your agent output schema expects:
+
+discovery.robots_txt_checked (boolean)
+
+discovery.homepage_checked (boolean)
+
+Then ensure the agent can directly copy true/false values from tool output (and the tool always provides them).
+
+Why: schema mismatch is a common cause of Agent Builder “server_error”.
+
+4) Performance: prefer batching or concurrency for article fetches
+
+If you have fetch_articles_batch, make sure it’s usable and stable. If not implemented, implement soon.
+
+If you keep single fetch_article, ensure backend extraction can handle multiple requests efficiently and doesn’t block the event loop.
+
+Why: you’ll hit MCP/platform timeouts when doing 15–25 serial fetches.
+
+5) Add minimal structured logging for debugging failures
+
+In each tool handler log:
+
+tool_name
+
+url/feed_url
+
+status_code
+
+duration_ms
+
+counts (items_total, items_in_window, ok/failed)
+
+error codes (timeout, off-domain, parse failed)
+
+Why: lets you separate “tool problem” vs “Agent Builder problem” fast.
