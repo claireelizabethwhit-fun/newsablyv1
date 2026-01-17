@@ -50,9 +50,9 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
 - **Authentication**: Bearer token via `TOOL_SECRET` environment variable
 - **Connection URL**: `https://<your-repl>.replit.app/api/sse`
 - **Available Tools (Phase 1 - Implemented)**:
-  - `discover_source_endpoints` - Discover RSS/Atom feeds and sitemaps from homepage URL
-  - `fetch_feed_items` - Parse RSS/Atom feeds with time window filtering (7-day default)
-  - `fetch_article` - Extract article content (title, published date, text)
+  - `discover_source_endpoints` - Discover RSS/Atom feeds and sitemaps from homepage URL (requires homepage_url and allowed_domains). Returns structured output with `robots_txt` and `homepage_discovery` wrapper objects.
+  - `fetch_feed_items` - Parse RSS/Atom feeds with time window filtering (7-day default). Requires allowed_domains.
+  - `fetch_article` - Extract article content (title, published date, text). Requires allowed_domains.
 - **Available Tools (Phase 2 - Placeholder)**:
   - `fetch_sitemap_urls` - Fetch URLs from sitemaps
   - `discover_homepage_articles` - Discover articles from homepage
