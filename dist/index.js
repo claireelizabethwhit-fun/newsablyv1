@@ -12,6 +12,7 @@ import session from "express-session";
 // server/routes.ts
 import { createServer } from "http";
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 
 // shared/schema.ts
 var schema_exports = {};
@@ -21,6 +22,7 @@ __export(schema_exports, {
   articleSummaries: () => articleSummaries,
   articleSummariesRelations: () => articleSummariesRelations,
   featureInterestClicks: () => featureInterestClicks,
+  passwordResetTokens: () => passwordResetTokens,
   reportOutputs: () => reportOutputs,
   reportOutputsRelations: () => reportOutputsRelations,
   reportRuns: () => reportRuns,
@@ -40,7 +42,7 @@ __export(schema_exports, {
   users: () => users,
   usersRelations: () => usersRelations
 });
-import { pgTable, serial, varchar, text, timestamp, boolean, integer, real, json } from "drizzle-orm/pg-core";
+import { pgTable, serial, varchar, text, timestamp, boolean, integer, real, json, unique } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 var users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -122,17 +124,23 @@ var sourceRuns = pgTable("source_runs", {
 });
 var articleSummaries = pgTable("article_summaries", {
   id: serial("id").primaryKey(),
-  sourceRunId: integer("source_run_id").references(() => sourceRuns.id).notNull(),
+  reportId: integer("report_id"),
+  runId: integer("run_id"),
+  sourceRunId: integer("source_run_id").references(() => sourceRuns.id),
+  requestId: varchar("request_id", { length: 100 }),
   sourceName: varchar("source_name", { length: 255 }),
   title: text("title").notNull(),
   summary: text("summary").notNull(),
   url: varchar("url", { length: 1e3 }).notNull(),
-  publishedAt: timestamp("published_at"),
+  publishedAt: varchar("published_at", { length: 20 }),
   topics: json("topics").$type().default([]),
   relevanceScore: real("relevance_score"),
   selectionReason: text("selection_reason"),
+  evidenceUrls: json("evidence_urls").$type().default([]),
   createdAt: timestamp("created_at").defaultNow().notNull()
-});
+}, (table) => ({
+  uniqueSourceRunUrl: unique().on(table.sourceRunId, table.url)
+}));
 var reportOutputs = pgTable("report_outputs", {
   id: serial("id").primaryKey(),
   reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),
@@ -175,6 +183,14 @@ var featureInterestClicks = pgTable("feature_interest_clicks", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").references(() => users.id),
   featureName: varchar("feature_name", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+});
+var passwordResetTokens = pgTable("password_reset_tokens", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  tokenHash: varchar("token_hash", { length: 255 }).notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  usedAt: timestamp("used_at"),
   createdAt: timestamp("created_at").defaultNow().notNull()
 });
 var usersRelations = relations(users, ({ one, many }) => ({
@@ -271,7 +287,7 @@ var pool = new Pool({ connectionString: process.env.DATABASE_URL });
 var db = drizzle(pool, { schema: schema_exports });
 
 // server/storage.ts
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, inArray } from "drizzle-orm";
 var DatabaseStorage = class {
   // Users
   async getUser(id) {
@@ -438,6 +454,53 @@ var DatabaseStorage = class {
     }
     return Object.entries(topicCounts).map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count);
   }
+  async getArticleSummaryCountByReport(reportId) {
+    const summaries = await this.getArticleSummariesByReport(reportId);
+    return summaries.length;
+  }
+  async storeArticleSummary(data) {
+    if (data.sourceRunId) {
+      const existing = await db.select().from(articleSummaries).where(and(
+        eq(articleSummaries.sourceRunId, data.sourceRunId),
+        eq(articleSummaries.url, data.url)
+      )).limit(1);
+      if (existing.length > 0) {
+        return { id: existing[0].id, isDuplicate: true };
+      }
+    }
+    const [created] = await db.insert(articleSummaries).values({
+      reportId: data.reportId,
+      runId: data.runId,
+      sourceRunId: data.sourceRunId,
+      requestId: data.requestId,
+      sourceName: data.sourceName,
+      url: data.url,
+      title: data.title,
+      summary: data.summary,
+      publishedAt: data.publishedAt,
+      topics: data.topics,
+      relevanceScore: data.relevanceScore,
+      selectionReason: data.selectionReason,
+      evidenceUrls: data.evidenceUrls
+    }).returning();
+    return { id: created.id, isDuplicate: false };
+  }
+  async listArticleSummaries(filters) {
+    const conditions = [];
+    if (filters.reportId) {
+      conditions.push(eq(articleSummaries.reportId, filters.reportId));
+    }
+    if (filters.runId) {
+      conditions.push(eq(articleSummaries.runId, filters.runId));
+    }
+    if (filters.sourceRunId) {
+      conditions.push(eq(articleSummaries.sourceRunId, filters.sourceRunId));
+    }
+    if (conditions.length === 0) {
+      return [];
+    }
+    return db.select().from(articleSummaries).where(and(...conditions)).orderBy(desc(articleSummaries.relevanceScore), desc(articleSummaries.createdAt)).limit(filters.limit);
+  }
   // Report Outputs
   async getReportOutput(reportRunId) {
     const [output] = await db.select().from(reportOutputs).where(eq(reportOutputs.reportRunId, reportRunId));
@@ -480,6 +543,48 @@ var DatabaseStorage = class {
     }).returning();
     return created;
   }
+  // Password Reset Tokens
+  async createPasswordResetToken(token) {
+    const [created] = await db.insert(passwordResetTokens).values(token).returning();
+    return created;
+  }
+  async getPasswordResetTokenByHash(tokenHash) {
+    const [token] = await db.select().from(passwordResetTokens).where(eq(passwordResetTokens.tokenHash, tokenHash));
+    return token || void 0;
+  }
+  async markPasswordResetTokenUsed(id) {
+    await db.update(passwordResetTokens).set({ usedAt: /* @__PURE__ */ new Date() }).where(eq(passwordResetTokens.id, id));
+  }
+  async invalidateUserPasswordResetTokens(userId) {
+    await db.update(passwordResetTokens).set({ usedAt: /* @__PURE__ */ new Date() }).where(eq(passwordResetTokens.userId, userId));
+  }
+  async deleteUserAccount(userId) {
+    await db.transaction(async (tx) => {
+      const userReports = await tx.select({ id: reports.id }).from(reports).where(eq(reports.userId, userId));
+      const reportIds = userReports.map((r) => r.id);
+      if (reportIds.length > 0) {
+        const userReportRuns = await tx.select({ id: reportRuns.id }).from(reportRuns).where(inArray(reportRuns.reportId, reportIds));
+        const reportRunIds = userReportRuns.map((rr) => rr.id);
+        if (reportRunIds.length > 0) {
+          const userSourceRuns = await tx.select({ id: sourceRuns.id }).from(sourceRuns).where(inArray(sourceRuns.reportRunId, reportRunIds));
+          const sourceRunIds = userSourceRuns.map((sr) => sr.id);
+          if (sourceRunIds.length > 0) {
+            await tx.delete(toolCalls).where(inArray(toolCalls.sourceRunId, sourceRunIds));
+            await tx.delete(articleSummaries).where(inArray(articleSummaries.sourceRunId, sourceRunIds));
+          }
+          await tx.delete(agentCalls).where(inArray(agentCalls.reportRunId, reportRunIds));
+          await tx.delete(reportOutputs).where(inArray(reportOutputs.reportRunId, reportRunIds));
+          await tx.delete(sourceRuns).where(inArray(sourceRuns.reportRunId, reportRunIds));
+        }
+        await tx.delete(reportRuns).where(inArray(reportRuns.reportId, reportIds));
+      }
+      await tx.delete(reports).where(eq(reports.userId, userId));
+      await tx.delete(featureInterestClicks).where(eq(featureInterestClicks.userId, userId));
+      await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+      await tx.delete(userProfiles).where(eq(userProfiles.userId, userId));
+      await tx.delete(users).where(eq(users.id, userId));
+    });
+  }
 };
 var storage = new DatabaseStorage();
 
@@ -514,12 +619,776 @@ function toolAuth(req, res, next) {
 
 // server/tools-router.ts
 import { Router } from "express";
-var router = Router();
-var placeholderResponse = {
-  schema_version: "v1",
-  warnings: [],
-  errors: []
+
+// server/tool-handlers.ts
+import * as cheerio from "cheerio";
+import Parser from "rss-parser";
+
+// server/tool-utils.ts
+var DEFAULTS = {
+  TIMEOUT_MS: 1e4,
+  MAX_ITEMS: 50,
+  MAX_ITEMS_IN_WINDOW: 50,
+  MAX_ITEMS_IN_WINDOW_HARD_MAX: 100,
+  MAX_REQUESTS_PER_TOOL_CALL: 5,
+  MAX_REQUESTS_HARD_MAX: 10,
+  MAX_CHARS: 1e4,
+  MAX_CHARS_HARD_MAX: 5e4,
+  MAX_CANDIDATES_PER_TYPE: 50,
+  MAX_CANDIDATES_PER_TYPE_HARD_MAX: 100,
+  MAX_DISCOVERED_URLS: 300,
+  MAX_ARTICLES_TO_FETCH: 25,
+  MAX_ARTICLES_TO_SUMMARIZE: 8
 };
+function extractDomain(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+function isDomainAllowed(url, allowedDomains) {
+  const domain = extractDomain(url);
+  if (!domain) return false;
+  const normalizedAllowed = allowedDomains.map((d) => d.replace(/^www\./, "").toLowerCase());
+  const normalizedDomain = domain.toLowerCase();
+  return normalizedAllowed.some(
+    (allowed) => normalizedDomain === allowed || normalizedDomain.endsWith("." + allowed)
+  );
+}
+async function safeFetch(url, options = {}) {
+  const {
+    timeoutMs = DEFAULTS.TIMEOUT_MS,
+    allowedDomains = [],
+    checkRedirect = true
+  } = options;
+  if (allowedDomains.length > 0 && !isDomainAllowed(url, allowedDomains)) {
+    return {
+      ok: false,
+      status: 0,
+      error: `URL domain not in allowed_domains: ${extractDomain(url)}`
+    };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      redirect: checkRedirect ? "follow" : "manual",
+      headers: {
+        "User-Agent": "Newsably/1.0 (News Aggregator)",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+      }
+    });
+    clearTimeout(timeout);
+    const finalUrl = response.url;
+    if (checkRedirect && allowedDomains.length > 0 && !isDomainAllowed(finalUrl, allowedDomains)) {
+      return {
+        ok: false,
+        status: response.status,
+        error: `Redirected to off-domain URL: ${extractDomain(finalUrl)}`,
+        finalUrl
+      };
+    }
+    const text2 = await response.text();
+    return {
+      ok: response.ok,
+      status: response.status,
+      text: text2,
+      finalUrl
+    };
+  } catch (error) {
+    clearTimeout(timeout);
+    if (error.name === "AbortError") {
+      return {
+        ok: false,
+        status: 0,
+        error: `Request timed out after ${timeoutMs}ms`
+      };
+    }
+    return {
+      ok: false,
+      status: 0,
+      error: error.message
+    };
+  }
+}
+function normalizeDate(dateStr) {
+  if (!dateStr) return null;
+  try {
+    const date = typeof dateStr === "string" ? new Date(dateStr) : dateStr;
+    if (isNaN(date.getTime())) return null;
+    return date.toISOString().split("T")[0];
+  } catch {
+    return null;
+  }
+}
+function isDateInWindow(dateStr, startDate, endDate) {
+  if (!dateStr) return false;
+  return dateStr >= startDate && dateStr <= endDate;
+}
+function getDefaultTimeWindow() {
+  const now = /* @__PURE__ */ new Date();
+  const endDate = now.toISOString().split("T")[0];
+  const sevenDaysAgo = new Date(now);
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  const startDate = sevenDaysAgo.toISOString().split("T")[0];
+  return { start_date: startDate, end_date: endDate };
+}
+var RequestCounter = class {
+  constructor(max = DEFAULTS.MAX_REQUESTS_PER_TOOL_CALL) {
+    this.count = 0;
+    this.max = Math.min(max, DEFAULTS.MAX_REQUESTS_HARD_MAX);
+  }
+  canMakeRequest() {
+    return this.count < this.max;
+  }
+  increment() {
+    this.count++;
+  }
+  getCount() {
+    return this.count;
+  }
+  getRemaining() {
+    return Math.max(0, this.max - this.count);
+  }
+};
+function truncateText(text2, maxChars) {
+  if (text2.length <= maxChars) return text2;
+  return text2.slice(0, maxChars) + "...";
+}
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+// server/tool-handlers.ts
+var rssParser = new Parser({
+  timeout: DEFAULTS.TIMEOUT_MS,
+  headers: {
+    "User-Agent": "Newsably/1.0 (News Aggregator)"
+  }
+});
+function createResponse(statusCode, data, warnings = [], errors = [], notes = []) {
+  return {
+    schema_version: "v1",
+    status_code: statusCode,
+    warnings,
+    errors,
+    notes,
+    ...data !== void 0 && { data }
+  };
+}
+function logToolCall(tool, params, result) {
+  const p = params;
+  console.log(`[TOOL] ${tool}`, {
+    url: p.url || p.feed_url || p.homepage_url,
+    status_code: result.status_code,
+    ...result.duration_ms !== void 0 && { duration_ms: result.duration_ms },
+    ...result.itemCount !== void 0 && { items_in_window: result.itemCount },
+    ...result.rejected && { rejected: result.rejected },
+    ...result.error_code && { error_code: result.error_code }
+  });
+}
+function createEmptyDiscoveryResult(maxCandidates) {
+  return {
+    robots_txt: { checked: false, status: "not_implemented" },
+    homepage_discovery: {
+      checked: false,
+      discovered_feeds: [],
+      discovered_sitemaps: [],
+      total_feeds_found: 0,
+      total_sitemaps_found: 0,
+      max_candidates_per_type: maxCandidates,
+      requests_made: 0
+    }
+  };
+}
+async function discoverSourceEndpoints(params) {
+  const startTime = Date.now();
+  const warnings = [];
+  const errors = [];
+  const notes = [];
+  const maxCandidates = clamp(params.max_candidates_per_type ?? DEFAULTS.MAX_CANDIDATES_PER_TYPE, 1, DEFAULTS.MAX_CANDIDATES_PER_TYPE_HARD_MAX);
+  try {
+    const { homepage_url, allowed_domains = [], timeout_ms = DEFAULTS.TIMEOUT_MS } = params;
+    const maxRequests = clamp(params.max_requests_per_tool_call ?? DEFAULTS.MAX_REQUESTS_PER_TOOL_CALL, 1, DEFAULTS.MAX_REQUESTS_HARD_MAX);
+    const requestCounter = new RequestCounter(maxRequests);
+    if (!homepage_url) {
+      errors.push("homepage_url is required");
+      logToolCall("discover_source_endpoints", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_url" });
+      return createResponse(400, {
+        homepage_url: null,
+        allowed_domains,
+        ...createEmptyDiscoveryResult(maxCandidates)
+      }, warnings, errors, notes);
+    }
+    if (allowed_domains.length === 0) {
+      errors.push("allowed_domains is required (at least one domain)");
+      logToolCall("discover_source_endpoints", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_allowed_domains" });
+      return createResponse(400, {
+        homepage_url,
+        allowed_domains: [],
+        ...createEmptyDiscoveryResult(maxCandidates)
+      }, warnings, errors, notes);
+    }
+    if (!isDomainAllowed(homepage_url, allowed_domains)) {
+      errors.push(`homepage_url domain not in allowed_domains`);
+      logToolCall("discover_source_endpoints", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "off_domain" });
+      return createResponse(400, {
+        homepage_url,
+        allowed_domains,
+        ...createEmptyDiscoveryResult(maxCandidates)
+      }, warnings, errors, notes);
+    }
+    if (!requestCounter.canMakeRequest()) {
+      errors.push("max_requests_per_tool_call exceeded");
+      logToolCall("discover_source_endpoints", params, { status_code: 429, duration_ms: Date.now() - startTime, error_code: "rate_limited" });
+      return createResponse(429, {
+        homepage_url,
+        allowed_domains,
+        ...createEmptyDiscoveryResult(maxCandidates)
+      }, warnings, errors, notes);
+    }
+    requestCounter.increment();
+    const result = await safeFetch(homepage_url, {
+      timeoutMs: timeout_ms,
+      allowedDomains: allowed_domains
+    });
+    if (!result.ok) {
+      errors.push(result.error || `Failed to fetch homepage: HTTP ${result.status}`);
+      logToolCall("discover_source_endpoints", params, { status_code: result.status || 500, duration_ms: Date.now() - startTime, error_code: "fetch_failed" });
+      return createResponse(result.status || 500, {
+        homepage_url,
+        allowed_domains,
+        robots_txt: { checked: false, status: "not_implemented" },
+        homepage_discovery: {
+          checked: false,
+          discovered_feeds: [],
+          discovered_sitemaps: [],
+          total_feeds_found: 0,
+          total_sitemaps_found: 0,
+          max_candidates_per_type: maxCandidates,
+          requests_made: requestCounter.getCount()
+        }
+      }, warnings, errors, notes);
+    }
+    const $ = cheerio.load(result.text || "");
+    const discoveredFeeds = [];
+    const discoveredSitemaps = [];
+    $('link[type="application/rss+xml"], link[type="application/atom+xml"]').each((_, el) => {
+      const href = $(el).attr("href");
+      if (href) {
+        try {
+          const absoluteUrl = new URL(href, homepage_url).toString();
+          if (isDomainAllowed(absoluteUrl, allowed_domains)) {
+            discoveredFeeds.push(absoluteUrl);
+          } else {
+            warnings.push(`Skipped off-domain feed: ${absoluteUrl}`);
+          }
+        } catch {
+          warnings.push(`Invalid feed URL: ${href}`);
+        }
+      }
+    });
+    $('link[rel="sitemap"], a[href*="sitemap"]').each((_, el) => {
+      const href = $(el).attr("href");
+      if (href && href.includes("sitemap")) {
+        try {
+          const absoluteUrl = new URL(href, homepage_url).toString();
+          if (isDomainAllowed(absoluteUrl, allowed_domains)) {
+            if (!discoveredSitemaps.includes(absoluteUrl)) {
+              discoveredSitemaps.push(absoluteUrl);
+            }
+          }
+        } catch {
+          warnings.push(`Invalid sitemap URL: ${href}`);
+        }
+      }
+    });
+    const domain = extractDomain(homepage_url);
+    if (domain) {
+      const sources2 = await storage.getSources();
+      const matchingSource = sources2.find((s) => {
+        const sourceDomain = extractDomain(s.homepageUrl);
+        return sourceDomain === domain;
+      });
+      if (matchingSource) {
+        const sourceFeeds = matchingSource.seedRssUrls || [];
+        const sourceSitemaps = matchingSource.seedSitemapUrls || [];
+        sourceFeeds.forEach((feed) => {
+          if (!discoveredFeeds.includes(feed)) {
+            discoveredFeeds.push(feed);
+            notes.push(`Added feed from database: ${feed}`);
+          }
+        });
+        sourceSitemaps.forEach((sitemap) => {
+          if (!discoveredSitemaps.includes(sitemap)) {
+            discoveredSitemaps.push(sitemap);
+            notes.push(`Added sitemap from database: ${sitemap}`);
+          }
+        });
+      }
+    }
+    const totalFeeds = discoveredFeeds.length;
+    const totalSitemaps = discoveredSitemaps.length;
+    const cappedFeeds = discoveredFeeds.slice(0, maxCandidates);
+    const cappedSitemaps = discoveredSitemaps.slice(0, maxCandidates);
+    if (totalFeeds > maxCandidates) {
+      notes.push(`Capped feeds from ${totalFeeds} to ${maxCandidates} (max_candidates_per_type)`);
+    }
+    if (totalSitemaps > maxCandidates) {
+      notes.push(`Capped sitemaps from ${totalSitemaps} to ${maxCandidates} (max_candidates_per_type)`);
+    }
+    notes.push(`Discovered ${totalFeeds} feeds and ${totalSitemaps} sitemaps, returning ${cappedFeeds.length} feeds and ${cappedSitemaps.length} sitemaps`);
+    logToolCall("discover_source_endpoints", params, { status_code: 200, itemCount: cappedFeeds.length, duration_ms: Date.now() - startTime });
+    return createResponse(200, {
+      homepage_url,
+      allowed_domains,
+      robots_txt: { checked: false, status: "not_implemented" },
+      homepage_discovery: {
+        checked: true,
+        discovered_feeds: cappedFeeds,
+        discovered_sitemaps: cappedSitemaps,
+        total_feeds_found: totalFeeds,
+        total_sitemaps_found: totalSitemaps,
+        max_candidates_per_type: maxCandidates,
+        requests_made: requestCounter.getCount()
+      }
+    }, warnings, errors, notes);
+  } catch (error) {
+    console.error("Error in discoverSourceEndpoints:", error);
+    errors.push(error.message);
+    logToolCall("discover_source_endpoints", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
+    return createResponse(500, {
+      homepage_url: params.homepage_url || null,
+      allowed_domains: params.allowed_domains || [],
+      ...createEmptyDiscoveryResult(maxCandidates)
+    }, warnings, errors, notes);
+  }
+}
+async function fetchFeedItems(params) {
+  const startTime = Date.now();
+  const warnings = [];
+  const errors = [];
+  const notes = [];
+  try {
+    const { feed_url, allowed_domains = [], timeout_ms = DEFAULTS.TIMEOUT_MS } = params;
+    const timeWindow = params.time_window || getDefaultTimeWindow();
+    const maxItems = clamp(params.max_items ?? 200, 1, 500);
+    const maxItemsInWindow = clamp(params.max_items_in_window ?? DEFAULTS.MAX_ITEMS_IN_WINDOW, 1, DEFAULTS.MAX_ITEMS_IN_WINDOW_HARD_MAX);
+    const maxRequests = clamp(params.max_requests_per_tool_call ?? DEFAULTS.MAX_REQUESTS_PER_TOOL_CALL, 1, DEFAULTS.MAX_REQUESTS_HARD_MAX);
+    const requestCounter = new RequestCounter(maxRequests);
+    const rejected = {
+      missing_date: 0,
+      out_of_window: 0,
+      off_domain: 0,
+      invalid_url: 0
+    };
+    if (!feed_url) {
+      errors.push("feed_url is required");
+      logToolCall("fetch_feed_items", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_feed_url" });
+      return createResponse(400, void 0, warnings, errors, notes);
+    }
+    if (allowed_domains.length === 0) {
+      errors.push("allowed_domains is required and must contain at least one domain");
+      logToolCall("fetch_feed_items", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_allowed_domains" });
+      return createResponse(400, void 0, warnings, errors, notes);
+    }
+    if (!isDomainAllowed(feed_url, allowed_domains)) {
+      errors.push(`feed_url domain not in allowed_domains`);
+      logToolCall("fetch_feed_items", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "off_domain" });
+      return createResponse(400, void 0, warnings, errors, notes);
+    }
+    if (!requestCounter.canMakeRequest()) {
+      errors.push("max_requests_per_tool_call exceeded");
+      logToolCall("fetch_feed_items", params, { status_code: 429, duration_ms: Date.now() - startTime, error_code: "rate_limited" });
+      return createResponse(429, void 0, warnings, errors, notes);
+    }
+    requestCounter.increment();
+    let feed;
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeout_ms);
+      feed = await rssParser.parseURL(feed_url);
+      clearTimeout(timeoutId);
+    } catch (parseError) {
+      errors.push(`Failed to parse feed: ${parseError.message}`);
+      logToolCall("fetch_feed_items", params, { status_code: 502, duration_ms: Date.now() - startTime, rejected, error_code: "parse_failed" });
+      return createResponse(502, { parsed_ok: false, items: [], rejected }, warnings, errors, notes);
+    }
+    const items = [];
+    let inspectedCount = 0;
+    for (const entry of feed.items) {
+      if (inspectedCount >= maxItems) {
+        notes.push(`Stopped after inspecting max_items (${maxItems})`);
+        break;
+      }
+      inspectedCount++;
+      if (items.length >= maxItemsInWindow) {
+        notes.push(`Collected max_items_in_window (${maxItemsInWindow}), stopping early`);
+        break;
+      }
+      const itemUrl = entry.link || entry.guid;
+      if (!itemUrl) {
+        rejected.invalid_url++;
+        continue;
+      }
+      if (allowed_domains.length > 0 && !isDomainAllowed(itemUrl, allowed_domains)) {
+        rejected.off_domain++;
+        continue;
+      }
+      const publishedAt = normalizeDate(entry.pubDate || entry.isoDate);
+      if (!publishedAt) {
+        rejected.missing_date++;
+        continue;
+      }
+      if (!isDateInWindow(publishedAt, timeWindow.start_date, timeWindow.end_date)) {
+        rejected.out_of_window++;
+        continue;
+      }
+      items.push({
+        title: entry.title || "Untitled",
+        url: itemUrl,
+        published_at: publishedAt,
+        guid: entry.guid,
+        description: entry.contentSnippet ? truncateText(entry.contentSnippet, 500) : void 0
+      });
+    }
+    notes.push(`Feed: ${feed.title || "Unknown"}`);
+    notes.push(`Time window: ${timeWindow.start_date} to ${timeWindow.end_date}`);
+    notes.push(`Inspected ${inspectedCount} items, ${items.length} in window`);
+    logToolCall("fetch_feed_items", params, { status_code: 200, duration_ms: Date.now() - startTime, itemCount: items.length, rejected });
+    return createResponse(200, {
+      parsed_ok: true,
+      feed_title: feed.title,
+      feed_url,
+      time_window: timeWindow,
+      items,
+      items_in_window: items.length,
+      items_inspected: inspectedCount,
+      rejected,
+      requests_made: requestCounter.getCount()
+    }, warnings, errors, notes);
+  } catch (error) {
+    console.error("Error in fetchFeedItems:", error);
+    errors.push(error.message);
+    logToolCall("fetch_feed_items", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
+    return createResponse(500, void 0, warnings, errors, notes);
+  }
+}
+async function fetchArticle(params) {
+  const startTime = Date.now();
+  const warnings = [];
+  const errors = [];
+  const notes = [];
+  try {
+    const { url, allowed_domains = [], timeout_ms = DEFAULTS.TIMEOUT_MS } = params;
+    const maxChars = clamp(params.max_chars ?? DEFAULTS.MAX_CHARS, 100, DEFAULTS.MAX_CHARS_HARD_MAX);
+    const maxRequests = clamp(params.max_requests_per_tool_call ?? 1, 1, DEFAULTS.MAX_REQUESTS_HARD_MAX);
+    const requestCounter = new RequestCounter(maxRequests);
+    if (!url) {
+      errors.push("url is required");
+      logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_url" });
+      return createResponse(400, void 0, warnings, errors, notes);
+    }
+    if (allowed_domains.length === 0) {
+      errors.push("allowed_domains is required and must contain at least one domain");
+      logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_allowed_domains" });
+      return createResponse(400, void 0, warnings, errors, notes);
+    }
+    if (!isDomainAllowed(url, allowed_domains)) {
+      errors.push(`URL domain not in allowed_domains: ${extractDomain(url)}`);
+      logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "off_domain" });
+      return createResponse(400, void 0, warnings, errors, notes);
+    }
+    if (!requestCounter.canMakeRequest()) {
+      errors.push("max_requests_per_tool_call exceeded");
+      logToolCall("fetch_article", params, { status_code: 429, duration_ms: Date.now() - startTime, error_code: "rate_limited" });
+      return createResponse(429, void 0, warnings, errors, notes);
+    }
+    requestCounter.increment();
+    const result = await safeFetch(url, {
+      timeoutMs: timeout_ms,
+      allowedDomains: allowed_domains
+    });
+    if (!result.ok) {
+      errors.push(result.error || `Failed to fetch article: HTTP ${result.status}`);
+      logToolCall("fetch_article", params, { status_code: result.status || 500, duration_ms: Date.now() - startTime, error_code: "fetch_failed" });
+      return createResponse(result.status || 500, { extracted_ok: false }, warnings, errors, notes);
+    }
+    const $ = cheerio.load(result.text || "");
+    $("script, style, nav, footer, header, aside, .advertisement, .ads, .social-share, .comments").remove();
+    let title = null;
+    const ogTitle = $('meta[property="og:title"]').attr("content");
+    const htmlTitle = $("title").text();
+    const h1Title = $("h1").first().text();
+    title = ogTitle || htmlTitle || h1Title || null;
+    if (title) title = title.trim();
+    let publishedAt = null;
+    $('script[type="application/ld+json"]').each((_, el) => {
+      if (publishedAt) return;
+      try {
+        const json2 = JSON.parse($(el).html() || "");
+        const datePublished = json2.datePublished || Array.isArray(json2) && json2[0]?.datePublished;
+        if (datePublished) {
+          publishedAt = normalizeDate(datePublished);
+        }
+      } catch {
+      }
+    });
+    if (!publishedAt) {
+      const metaDate = $('meta[property="article:published_time"]').attr("content") || $('meta[name="pubdate"]').attr("content") || $('meta[name="date"]').attr("content");
+      if (metaDate) {
+        publishedAt = normalizeDate(metaDate);
+      }
+    }
+    if (!publishedAt) {
+      const timeEl = $("time[datetime]").first().attr("datetime");
+      if (timeEl) {
+        publishedAt = normalizeDate(timeEl);
+      }
+    }
+    let paragraphs = [];
+    const articleEl = $("article");
+    if (articleEl.length > 0) {
+      articleEl.find("p").each((_, el) => {
+        const text2 = $(el).text().trim();
+        if (text2.length > 20) {
+          paragraphs.push(text2);
+        }
+      });
+    }
+    if (paragraphs.length === 0) {
+      $("main p, .content p, .article-body p, .post-content p, [class*='article'] p").each((_, el) => {
+        const text2 = $(el).text().trim();
+        if (text2.length > 20) {
+          paragraphs.push(text2);
+        }
+      });
+    }
+    if (paragraphs.length === 0) {
+      $("p").each((_, el) => {
+        const text2 = $(el).text().trim();
+        if (text2.length > 30) {
+          paragraphs.push(text2);
+        }
+      });
+    }
+    let extractedText = paragraphs.join("\n\n");
+    const originalLength = extractedText.length;
+    const truncated = originalLength > maxChars;
+    if (truncated) {
+      extractedText = extractedText.slice(0, maxChars);
+      const lastPeriod = extractedText.lastIndexOf(".");
+      if (lastPeriod > maxChars * 0.8) {
+        extractedText = extractedText.slice(0, lastPeriod + 1);
+      }
+    }
+    const article = {
+      url: result.finalUrl || url,
+      title,
+      published_at: publishedAt,
+      extracted_text: extractedText,
+      text_length: extractedText.length,
+      truncated
+    };
+    notes.push(`Extracted ${paragraphs.length} paragraphs`);
+    if (truncated) {
+      notes.push(`Text truncated from ${originalLength} to ${extractedText.length} chars`);
+    }
+    if (publishedAt) {
+      notes.push(`Published date: ${publishedAt}`);
+    } else {
+      warnings.push("Could not extract published date");
+    }
+    logToolCall("fetch_article", params, { status_code: 200, duration_ms: Date.now() - startTime });
+    return createResponse(200, {
+      extracted_ok: true,
+      article,
+      requests_made: requestCounter.getCount()
+    }, warnings, errors, notes);
+  } catch (error) {
+    console.error("Error in fetchArticle:", error);
+    errors.push(error.message);
+    logToolCall("fetch_article", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
+    return createResponse(500, { extracted_ok: false }, warnings, errors, notes);
+  }
+}
+async function fetchSitemapUrls(params) {
+  return createResponse(501, [], [], ["Sitemap fetching not yet implemented - Phase 2"], []);
+}
+async function discoverHomepageArticles(params) {
+  return createResponse(501, [], [], ["Homepage discovery not yet implemented - Phase 2"], []);
+}
+async function fetchArticlesBatch(params) {
+  return createResponse(501, [], [], ["Batch article fetching not yet implemented - Phase 2"], []);
+}
+async function storeArticleSummary(params) {
+  const startTime = Date.now();
+  const warnings = [];
+  const errors = [];
+  const notes = [];
+  try {
+    const { request_context, source, article } = params;
+    if (params.schema_version !== "v1") {
+      errors.push("schema_version must be 'v1'");
+    }
+    if (!request_context?.report_id) {
+      errors.push("request_context.report_id is required");
+    }
+    if (!request_context?.run_id) {
+      errors.push("request_context.run_id is required");
+    }
+    if (!request_context?.source_run_id) {
+      errors.push("request_context.source_run_id is required");
+    }
+    if (!request_context?.request_id) {
+      errors.push("request_context.request_id is required");
+    }
+    if (!source?.name) {
+      errors.push("source.name is required");
+    }
+    if (!article?.url) {
+      errors.push("article.url is required");
+    }
+    if (!article?.title) {
+      errors.push("article.title is required");
+    }
+    if (!article?.published_at) {
+      errors.push("article.published_at is required");
+    }
+    if (!article?.topics || !Array.isArray(article.topics) || article.topics.length === 0) {
+      errors.push("article.topics is required (non-empty array)");
+    }
+    if (typeof article?.relevance_score !== "number") {
+      errors.push("article.relevance_score is required (number 0-1)");
+    }
+    if (!article?.selection_reason) {
+      errors.push("article.selection_reason is required");
+    }
+    if (!article?.summary) {
+      errors.push("article.summary is required");
+    }
+    if (!article?.evidence_urls || !Array.isArray(article.evidence_urls) || article.evidence_urls.length === 0) {
+      errors.push("article.evidence_urls is required (non-empty array with 1 URL)");
+    }
+    if (errors.length > 0) {
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
+      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+    }
+    try {
+      new URL(article.url);
+    } catch {
+      errors.push("article.url is not a valid URL");
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_url" });
+      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+    }
+    if (article.relevance_score < 0 || article.relevance_score > 1) {
+      errors.push("article.relevance_score must be between 0 and 1");
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_relevance_score" });
+      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+    }
+    const topics = article.topics.slice(0, 6);
+    if (article.topics.length > 6) {
+      warnings.push(`Trimmed topics from ${article.topics.length} to 6`);
+    }
+    const evidenceUrls = article.evidence_urls.slice(0, 1);
+    if (article.evidence_urls.length > 1) {
+      warnings.push(`Trimmed evidence_urls from ${article.evidence_urls.length} to 1`);
+    }
+    const reportId = parseInt(request_context.report_id, 10);
+    const runId = parseInt(request_context.run_id, 10);
+    const sourceRunId = parseInt(request_context.source_run_id, 10);
+    const result = await storage.storeArticleSummary({
+      reportId,
+      runId,
+      sourceRunId,
+      requestId: request_context.request_id,
+      sourceName: source.name,
+      url: article.url,
+      title: article.title,
+      summary: article.summary,
+      publishedAt: article.published_at,
+      topics,
+      relevanceScore: article.relevance_score,
+      selectionReason: article.selection_reason,
+      evidenceUrls
+    });
+    notes.push(`Stored article summary with ID ${result.id}`);
+    logToolCall("store_article_summary", params, {
+      status_code: 200,
+      duration_ms: Date.now() - startTime,
+      itemCount: 1
+    });
+    return createResponse(200, {
+      stored: true,
+      article_id: String(result.id)
+    }, warnings, errors, notes);
+  } catch (error) {
+    console.error("Error in storeArticleSummary:", error);
+    errors.push(error.message);
+    logToolCall("store_article_summary", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
+    return createResponse(500, { stored: false, article_id: "" }, warnings, errors, notes);
+  }
+}
+async function listArticleSummaries(params) {
+  const startTime = Date.now();
+  const warnings = [];
+  const errors = [];
+  const notes = [];
+  try {
+    const { request_context } = params;
+    if (params.schema_version !== "v1") {
+      errors.push("schema_version must be 'v1'");
+    }
+    if (!request_context?.report_id) {
+      errors.push("request_context.report_id is required");
+    }
+    if (!request_context?.run_id) {
+      errors.push("request_context.run_id is required");
+    }
+    if (errors.length > 0) {
+      logToolCall("list_article_summaries", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
+      return createResponse(400, { items: [] }, warnings, errors, notes);
+    }
+    const limit = Math.min(Math.max(params.limit || 200, 1), 200);
+    const reportId = parseInt(request_context.report_id, 10);
+    const runId = parseInt(request_context.run_id, 10);
+    const sourceRunId = request_context?.source_run_id ? parseInt(request_context.source_run_id, 10) : null;
+    const items = await storage.listArticleSummaries({
+      reportId,
+      runId,
+      sourceRunId,
+      limit
+    });
+    notes.push(`Retrieved ${items.length} article summaries`);
+    logToolCall("list_article_summaries", params, {
+      status_code: 200,
+      duration_ms: Date.now() - startTime,
+      itemCount: items.length
+    });
+    return createResponse(200, { items }, warnings, errors, notes);
+  } catch (error) {
+    console.error("Error in listArticleSummaries:", error);
+    errors.push(error.message);
+    logToolCall("list_article_summaries", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
+    return createResponse(500, { items: [] }, warnings, errors, notes);
+  }
+}
+var toolHandlers = {
+  discover_source_endpoints: discoverSourceEndpoints,
+  fetch_feed_items: fetchFeedItems,
+  fetch_sitemap_urls: fetchSitemapUrls,
+  discover_homepage_articles: discoverHomepageArticles,
+  fetch_article: fetchArticle,
+  fetch_articles_batch: fetchArticlesBatch,
+  store_article_summary: storeArticleSummary,
+  list_article_summaries: listArticleSummaries
+};
+
+// server/tools-router.ts
+var router = Router();
 router.use(toolAuth);
 router.get("/sources", async (req, res) => {
   try {
@@ -535,23 +1404,37 @@ router.get("/sources", async (req, res) => {
     res.status(500).json({ error: "Failed to fetch sources" });
   }
 });
-router.post("/discover_source_endpoints", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/discover_source_endpoints", async (req, res) => {
+  const result = await discoverSourceEndpoints(req.body);
+  res.json(result);
 });
-router.post("/fetch_feed_items", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/fetch_feed_items", async (req, res) => {
+  const result = await fetchFeedItems(req.body);
+  res.json(result);
 });
-router.post("/fetch_sitemap_urls", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/fetch_sitemap_urls", async (req, res) => {
+  const result = await fetchSitemapUrls(req.body);
+  res.json(result);
 });
-router.post("/discover_homepage_articles", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/discover_homepage_articles", async (req, res) => {
+  const result = await discoverHomepageArticles(req.body);
+  res.json(result);
 });
-router.post("/fetch_article", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/fetch_article", async (req, res) => {
+  const result = await fetchArticle(req.body);
+  res.json(result);
 });
-router.post("/fetch_articles_batch", (req, res) => {
-  res.json(placeholderResponse);
+router.post("/fetch_articles_batch", async (req, res) => {
+  const result = await fetchArticlesBatch(req.body);
+  res.json(result);
+});
+router.post("/store_article_summary", async (req, res) => {
+  const result = await storeArticleSummary(req.body);
+  res.json(result);
+});
+router.post("/list_article_summaries", async (req, res) => {
+  const result = await listArticleSummaries(req.body);
+  res.json(result);
 });
 var tools_router_default = router;
 
@@ -718,10 +1601,336 @@ async function runReportOrchestration(reportId, reportRunId) {
   }
 }
 
+// server/email.ts
+import { Resend } from "resend";
+var resend = new Resend(process.env.RESEND_API_KEY);
+var FROM_EMAIL = "Newsably <onboarding@resend.dev>";
+async function sendPasswordResetEmail(toEmail, resetToken, baseUrl) {
+  const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
+  try {
+    const { data, error } = await resend.emails.send({
+      from: FROM_EMAIL,
+      to: [toEmail],
+      subject: "Reset your Newsably password",
+      html: `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        </head>
+        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; margin: 0; padding: 0; background-color: #F8F9FA;">
+          <div style="max-width: 600px; margin: 0 auto; padding: 40px 20px;">
+            <div style="background: white; border-radius: 16px; padding: 40px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
+              <div style="text-align: center; margin-bottom: 32px;">
+                <div style="width: 56px; height: 56px; background: #1F6FEB; border-radius: 16px; display: inline-flex; align-items: center; justify-content: center;">
+                  <span style="color: white; font-size: 24px;">N</span>
+                </div>
+              </div>
+              
+              <h1 style="color: #0F172A; font-size: 24px; font-weight: 600; text-align: center; margin: 0 0 16px 0;">
+                Reset your password
+              </h1>
+              
+              <p style="color: #64748B; font-size: 16px; line-height: 1.6; text-align: center; margin: 0 0 32px 0;">
+                We received a request to reset your password. Click the button below to create a new password.
+              </p>
+              
+              <div style="text-align: center; margin-bottom: 32px;">
+                <a href="${resetUrl}" style="display: inline-block; background: #1F6FEB; color: white; text-decoration: none; padding: 14px 32px; border-radius: 12px; font-weight: 500; font-size: 16px;">
+                  Reset Password
+                </a>
+              </div>
+              
+              <p style="color: #94A3B8; font-size: 14px; text-align: center; margin: 0 0 16px 0;">
+                This link will expire in 1 hour.
+              </p>
+              
+              <p style="color: #94A3B8; font-size: 14px; text-align: center; margin: 0;">
+                If you didn't request a password reset, you can safely ignore this email.
+              </p>
+              
+              <hr style="border: none; border-top: 1px solid #E2E8F0; margin: 32px 0;">
+              
+              <p style="color: #CBD5E1; font-size: 12px; text-align: center; margin: 0;">
+                If the button doesn't work, copy and paste this link into your browser:
+                <br>
+                <a href="${resetUrl}" style="color: #1F6FEB; text-decoration: none; word-break: break-all;">${resetUrl}</a>
+              </p>
+            </div>
+          </div>
+        </body>
+        </html>
+      `
+    });
+    if (error) {
+      console.error("Resend error:", error);
+      return { success: false, error: error.message };
+    }
+    console.log("Password reset email sent:", data?.id);
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to send email:", error);
+    return { success: false, error: "Failed to send email" };
+  }
+}
+
+// server/mcp-server.ts
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
+import { z } from "zod";
+var timeWindowSchema = z.object({
+  start_date: z.string().describe("Start date in YYYY-MM-DD format (inclusive)"),
+  end_date: z.string().describe("End date in YYYY-MM-DD format (inclusive)")
+}).optional().describe("Time window for filtering items. Defaults to last 7 days.");
+function createMcpServer() {
+  const server = new McpServer({
+    name: "newsably-tools",
+    version: "1.0.0"
+  });
+  server.tool(
+    "discover_source_endpoints",
+    "Discover available news source endpoints (RSS feeds, sitemaps) from a homepage URL. Returns structured robots_txt and homepage_discovery objects.",
+    {
+      homepage_url: z.string().describe("Homepage URL to discover feeds from (required, e.g., https://techcrunch.com)"),
+      allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one, e.g., ['techcrunch.com', 'www.techcrunch.com'])"),
+      timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000, max: 30000)"),
+      max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 5, max: 10)"),
+      max_candidates_per_type: z.number().optional().describe("Maximum candidates to return per type (feeds, sitemaps). Default: 50, max: 100")
+    },
+    async (params) => {
+      console.log("[MCP] Tool invoked: discover_source_endpoints");
+      const result = await toolHandlers.discover_source_endpoints(params);
+      console.log("[MCP] discover_source_endpoints completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    }
+  );
+  server.tool(
+    "fetch_feed_items",
+    "Fetch and parse items from an RSS or Atom feed URL, filtered by time window.",
+    {
+      feed_url: z.string().describe("The RSS/Atom feed URL to fetch (required)"),
+      allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one)"),
+      time_window: timeWindowSchema,
+      max_items: z.number().optional().describe("Maximum total items to inspect (default: 200, max: 500)"),
+      max_items_in_window: z.number().optional().describe("Maximum items to return within time window (default: 50, max: 100)"),
+      timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
+      max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 5, max: 10)")
+    },
+    async (params) => {
+      console.log("[MCP] Tool invoked: fetch_feed_items");
+      const result = await toolHandlers.fetch_feed_items(params);
+      console.log("[MCP] fetch_feed_items completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    }
+  );
+  server.tool(
+    "fetch_sitemap_urls",
+    "Fetch URLs from a sitemap XML file. (Phase 2 - Not yet implemented)",
+    {
+      sitemap_url: z.string().optional().describe("The sitemap URL to fetch"),
+      limit: z.number().optional().describe("Maximum number of URLs to return")
+    },
+    async (params) => {
+      console.log("[MCP] Tool invoked: fetch_sitemap_urls");
+      const result = await toolHandlers.fetch_sitemap_urls(params);
+      console.log("[MCP] fetch_sitemap_urls completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    }
+  );
+  server.tool(
+    "discover_homepage_articles",
+    "Discover article links from a news site homepage. (Phase 2 - Not yet implemented)",
+    {
+      homepage_url: z.string().optional().describe("The homepage URL to scrape"),
+      selectors: z.string().optional().describe("CSS selectors to find article links")
+    },
+    async (params) => {
+      console.log("[MCP] Tool invoked: discover_homepage_articles");
+      const result = await toolHandlers.discover_homepage_articles(params);
+      console.log("[MCP] discover_homepage_articles completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    }
+  );
+  server.tool(
+    "fetch_article",
+    "Fetch and extract content from a single article URL. Extracts title, published date, and main text.",
+    {
+      url: z.string().describe("The article URL to fetch (required)"),
+      allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one)"),
+      max_chars: z.number().optional().describe("Maximum characters to extract (default: 10000, max: 50000)"),
+      timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
+      max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 1, max: 10)")
+    },
+    async (params) => {
+      console.log("[MCP] Tool invoked: fetch_article");
+      const result = await toolHandlers.fetch_article(params);
+      console.log("[MCP] fetch_article completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    }
+  );
+  server.tool(
+    "fetch_articles_batch",
+    "Fetch and extract content from multiple article URLs in batch. (Phase 2 - Not yet implemented)",
+    {
+      urls: z.array(z.string()).optional().describe("Array of article URLs to fetch")
+    },
+    async (params) => {
+      console.log("[MCP] Tool invoked: fetch_articles_batch");
+      const result = await toolHandlers.fetch_articles_batch(params);
+      console.log("[MCP] fetch_articles_batch completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    }
+  );
+  server.tool(
+    "store_article_summary",
+    "Store ONE article summary into the database for a given report/run/source_run. Returns the stored article ID.",
+    {
+      request_context: z.object({
+        request_id: z.string().optional().describe("Request ID for tracing"),
+        report_id: z.string().describe("Report ID (required)"),
+        run_id: z.string().describe("Run ID (required)"),
+        source_run_id: z.string().optional().describe("Source run ID")
+      }).describe("Context for the request"),
+      source: z.object({
+        name: z.string().describe("Source name (e.g., TechCrunch)")
+      }).describe("Source information"),
+      article: z.object({
+        url: z.string().describe("Article URL (required)"),
+        title: z.string().describe("Article title (required)"),
+        published_at: z.string().optional().describe("Published date in YYYY-MM-DD format or empty string"),
+        topics: z.array(z.string()).max(6).optional().describe("Topics/tags (max 6)"),
+        relevance_score: z.number().min(0).max(1).optional().describe("Relevance score 0-1"),
+        selection_reason: z.string().optional().describe("Why this article was selected"),
+        summary: z.string().describe("Article summary (required)"),
+        evidence_urls: z.array(z.string()).max(1).optional().describe("Evidence URLs (exactly 1 element)")
+      }).describe("Article data to store")
+    },
+    async (params) => {
+      console.log("[MCP] Tool invoked: store_article_summary");
+      const result = await toolHandlers.store_article_summary(params);
+      console.log("[MCP] store_article_summary completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    }
+  );
+  server.tool(
+    "list_article_summaries",
+    "List stored article summaries for a given report/run. Returns summaries ordered by relevance_score desc then created_at desc.",
+    {
+      request_context: z.object({
+        report_id: z.string().describe("Report ID (required)"),
+        run_id: z.string().describe("Run ID (required)"),
+        source_run_id: z.string().optional().describe("Filter to specific source run")
+      }).describe("Context for the query"),
+      limit: z.number().min(1).max(500).optional().describe("Maximum items to return (default: 200, max: 500)")
+    },
+    async (params) => {
+      console.log("[MCP] Tool invoked: list_article_summaries");
+      const result = await toolHandlers.list_article_summaries(params);
+      console.log("[MCP] list_article_summaries completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    }
+  );
+  return server;
+}
+
 // server/routes.ts
 var SALT_ROUNDS = 10;
+var mcpTransports = /* @__PURE__ */ new Map();
+var mcpServers = /* @__PURE__ */ new Map();
+var SESSION_CLEANUP_DELAY = 5e3;
 async function registerRoutes(app2) {
   app2.use("/api/tools", tools_router_default);
+  app2.get("/api/sse", async (req, res) => {
+    const authHeader = req.headers.authorization;
+    const toolSecret = process.env.TOOL_SECRET;
+    if (!toolSecret) {
+      console.error("[MCP] TOOL_SECRET environment variable is not set");
+      return res.status(500).json({ error: "server configuration error" });
+    }
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      console.log("[MCP] SSE connection rejected: missing or invalid Authorization header");
+      return res.status(401).json({ error: "unauthorized" });
+    }
+    const token = authHeader.substring(7);
+    if (token !== toolSecret) {
+      console.log("[MCP] SSE connection rejected: invalid token");
+      return res.status(401).json({ error: "unauthorized" });
+    }
+    console.log("[MCP] SSE connection established from:", req.ip || req.connection.remoteAddress);
+    const server = createMcpServer();
+    const transport = new SSEServerTransport("/api/messages", res);
+    const sessionId = transport.sessionId;
+    mcpTransports.set(sessionId, transport);
+    mcpServers.set(sessionId, server);
+    console.log("[MCP] Session created:", sessionId);
+    console.log("[MCP] Active sessions:", Array.from(mcpTransports.keys()));
+    await server.connect(transport);
+    req.on("close", () => {
+      console.log("[MCP] SSE connection closed, sessionId:", sessionId);
+      setTimeout(() => {
+        if (mcpTransports.has(sessionId)) {
+          console.log("[MCP] Cleaning up session after grace period:", sessionId);
+          mcpTransports.delete(sessionId);
+          mcpServers.delete(sessionId);
+        }
+      }, SESSION_CLEANUP_DELAY);
+    });
+  });
+  const handleMcpMessage = async (req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    const authHeader = req.headers.authorization;
+    const toolSecret = process.env.TOOL_SECRET;
+    console.log("[MCP] Message request received:", req.method, req.url);
+    console.log("[MCP] Request headers:", JSON.stringify({
+      "content-type": req.headers["content-type"],
+      "authorization": authHeader ? "Bearer ***" : "missing"
+    }));
+    if (!toolSecret || !authHeader || !authHeader.startsWith("Bearer ") || authHeader.substring(7) !== toolSecret) {
+      console.log("[MCP] Message request rejected: invalid authorization");
+      return res.status(401).json({ error: "unauthorized" });
+    }
+    const sessionId = req.query.sessionId;
+    if (!sessionId) {
+      console.log("[MCP] Message request missing sessionId");
+      return res.status(400).json({ error: "missing sessionId" });
+    }
+    console.log("[MCP] Looking up session:", sessionId);
+    console.log("[MCP] Active sessions:", Array.from(mcpTransports.keys()));
+    const transport = mcpTransports.get(sessionId);
+    if (!transport) {
+      console.log("[MCP] Session expired or not found:", sessionId);
+      return res.status(410).json({ error: "session expired or not found", sessionId });
+    }
+    console.log("[MCP] Routing message to transport, sessionId:", sessionId);
+    try {
+      await transport.handlePostMessage(req, res);
+      console.log("[MCP] Message handled successfully");
+    } catch (error) {
+      console.error("[MCP] Error handling message:", error);
+      if (!res.headersSent) {
+        res.status(500).json({ error: "internal server error", details: String(error) });
+      }
+    }
+  };
+  app2.post("/api/messages", handleMcpMessage);
+  app2.get("/api/messages", handleMcpMessage);
   app2.get("/api/profile", isAuthenticated, async (req, res) => {
     try {
       const userId = getCurrentUserId(req);
@@ -835,19 +2044,26 @@ async function registerRoutes(app2) {
       const reportsWithOutputs = await Promise.all(
         reports2.map(async (report) => {
           const output = await storage.getReportOutputByReport(report.id);
+          const articleSummaryCount = await storage.getArticleSummaryCountByReport(report.id);
+          const hasOutputs = !!output?.executiveSummary || (output?.keyTakeaways?.length ?? 0) > 0;
+          const hasSummariesOnly = !hasOutputs && articleSummaryCount > 0;
           return {
             id: report.id,
             createdAt: output?.createdAt || report.createdAt,
             executiveSummary: output?.executiveSummary || null,
             keyTakeaways: output?.keyTakeaways || [],
-            status: report.status
+            status: report.status,
+            hasOutputs,
+            hasSummariesOnly,
+            articleSummaryCount
           };
         })
       );
-      reportsWithOutputs.sort(
+      const filteredReports = reportsWithOutputs.filter((r) => r.hasOutputs || r.hasSummariesOnly);
+      filteredReports.sort(
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
-      res.json(reportsWithOutputs);
+      res.json(filteredReports);
     } catch (error) {
       console.error("Error fetching reports with outputs:", error);
       res.status(500).json({ message: "Failed to fetch reports" });
@@ -1118,25 +2334,120 @@ async function registerRoutes(app2) {
       res.status(500).json({ message: "Failed to update password" });
     }
   });
+  app2.delete("/api/account", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      await storage.deleteUserAccount(userId);
+      req.session.destroy((err) => {
+        if (err) {
+          console.error("Error destroying session after account deletion:", err);
+        }
+        res.clearCookie("connect.sid");
+        res.json({ message: "Account deleted successfully" });
+      });
+    } catch (error) {
+      console.error("Error deleting account:", error);
+      res.status(500).json({ message: "Failed to delete account" });
+    }
+  });
+  app2.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email) {
+        return res.status(400).json({ message: "Email is required" });
+      }
+      const user = await storage.getUserByEmail(email);
+      if (user) {
+        await storage.invalidateUserPasswordResetTokens(user.id);
+        const rawToken = crypto.randomBytes(32).toString("hex");
+        const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1e3);
+        await storage.createPasswordResetToken({
+          userId: user.id,
+          tokenHash,
+          expiresAt
+        });
+        const protocol = process.env.NODE_ENV === "production" ? "https" : "http";
+        const host = req.get("host") || "localhost:5000";
+        const baseUrl = `${protocol}://${host}`;
+        const emailResult = await sendPasswordResetEmail(email, rawToken, baseUrl);
+        if (!emailResult.success) {
+          console.error("Failed to send password reset email:", emailResult.error);
+        }
+      }
+      res.json({ message: "If an account exists with that email, you will receive a password reset link." });
+    } catch (error) {
+      console.error("Error requesting password reset:", error);
+      res.status(500).json({ message: "Failed to process request" });
+    }
+  });
+  app2.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { token, newPassword } = req.body;
+      if (!token || !newPassword) {
+        return res.status(400).json({ message: "Token and new password are required" });
+      }
+      if (newPassword.length < 6) {
+        return res.status(400).json({ message: "Password must be at least 6 characters" });
+      }
+      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+      const resetToken = await storage.getPasswordResetTokenByHash(tokenHash);
+      if (!resetToken) {
+        return res.status(400).json({ message: "Invalid or expired reset link" });
+      }
+      if (resetToken.usedAt) {
+        return res.status(400).json({ message: "This reset link has already been used" });
+      }
+      if (/* @__PURE__ */ new Date() > resetToken.expiresAt) {
+        return res.status(400).json({ message: "This reset link has expired" });
+      }
+      const newPasswordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+      await storage.updateUserPassword(resetToken.userId, newPasswordHash);
+      await storage.markPasswordResetTokenUsed(resetToken.id);
+      res.json({ message: "Password has been reset successfully" });
+    } catch (error) {
+      console.error("Error resetting password:", error);
+      res.status(500).json({ message: "Failed to reset password" });
+    }
+  });
   app2.post("/api/onboarding/complete", async (req, res) => {
     try {
       const { email, password, name, industry, industryDefinition, subtopics, roleLevel, geography } = req.body;
+      console.log("[ONBOARDING] Received request:", {
+        email: email ? `${email.substring(0, 3)}...` : void 0,
+        hasPassword: !!password,
+        name,
+        industry,
+        industryDefinition: industryDefinition ? industryDefinition.substring(0, 50) : void 0,
+        subtopics,
+        roleLevel,
+        geography
+      });
       if (!email || !password) {
+        console.log("[ONBOARDING] Validation failed: Email and password required");
         return res.status(400).json({ message: "Email and password are required" });
       }
       if (!name) {
+        console.log("[ONBOARDING] Validation failed: Name required");
         return res.status(400).json({ message: "Name is required" });
       }
       if (!industry) {
+        console.log("[ONBOARDING] Validation failed: Industry required");
         return res.status(400).json({ message: "Industry is required" });
       }
       if (!subtopics || subtopics.length === 0) {
+        console.log("[ONBOARDING] Validation failed: Subtopics required");
         return res.status(400).json({ message: "At least one topic is required" });
       }
       if (!roleLevel) {
+        console.log("[ONBOARDING] Validation failed: Role level required");
         return res.status(400).json({ message: "Role level is required" });
       }
       if (!geography) {
+        console.log("[ONBOARDING] Validation failed: Geography required");
         return res.status(400).json({ message: "Geography is required" });
       }
       const existingUser = await storage.getUserByEmail(email);
@@ -1333,21 +2644,28 @@ function serveStatic(app2) {
 
 // server/index.ts
 var app = express2();
-if (process.env.NODE_ENV === "production") {
-  app.set("trust proxy", 1);
-}
-app.use(cors());
-app.use(express2.json());
+app.set("trust proxy", 1);
+app.use(cors({
+  origin: true,
+  credentials: true
+}));
+app.use((req, res, next) => {
+  if (req.path === "/api/messages") {
+    return next();
+  }
+  express2.json()(req, res, next);
+});
 app.use(express2.urlencoded({ extended: false }));
+var isProduction = process.env.NODE_ENV === "production";
 app.use(session({
   secret: process.env.SESSION_SECRET || "newsably-secret-key-change-in-production",
   resave: false,
   saveUninitialized: false,
-  proxy: process.env.NODE_ENV === "production",
+  proxy: true,
   cookie: {
-    secure: process.env.NODE_ENV === "production",
+    secure: isProduction,
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: isProduction ? "none" : "lax",
     maxAge: 24 * 60 * 60 * 1e3
     // 24 hours
   }

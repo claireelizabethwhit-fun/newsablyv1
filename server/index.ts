@@ -6,12 +6,14 @@ import { setupVite, serveStatic } from "./vite";
 
 const app = express();
 
-// Trust proxy for production (required for secure cookies behind reverse proxy)
-if (process.env.NODE_ENV === 'production') {
-  app.set('trust proxy', 1);
-}
+// Trust proxy - required for secure cookies behind Replit's reverse proxy
+// This must be set before session middleware
+app.set('trust proxy', 1);
 
-app.use(cors());
+app.use(cors({
+  origin: true,
+  credentials: true
+}));
 
 // Skip JSON parsing for MCP messages endpoint - the MCP SDK needs raw body stream
 app.use((req, res, next) => {
@@ -23,16 +25,17 @@ app.use((req, res, next) => {
 
 app.use(express.urlencoded({ extended: false }));
 
-// Session configuration
+// Session configuration - works behind Replit's reverse proxy
+const isProduction = process.env.NODE_ENV === 'production';
 app.use(session({
   secret: process.env.SESSION_SECRET || 'newsably-secret-key-change-in-production',
   resave: false,
   saveUninitialized: false,
-  proxy: process.env.NODE_ENV === 'production',
+  proxy: true,
   cookie: {
-    secure: process.env.NODE_ENV === 'production',
+    secure: isProduction,
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: isProduction ? 'none' : 'lax',
     maxAge: 24 * 60 * 60 * 1000 // 24 hours
   }
 }));
