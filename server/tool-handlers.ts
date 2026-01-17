@@ -66,6 +66,7 @@ export interface DiscoverSourceEndpointsParams {
   allowed_domains?: string[];
   timeout_ms?: number;
   max_requests_per_tool_call?: number;
+  max_candidates_per_type?: number;
 }
 
 export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsParams): Promise<ToolResponse> {
@@ -76,6 +77,7 @@ export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsPar
   try {
     const { homepage_url, allowed_domains = [], timeout_ms = DEFAULTS.TIMEOUT_MS } = params;
     const maxRequests = clamp(params.max_requests_per_tool_call ?? DEFAULTS.MAX_REQUESTS_PER_TOOL_CALL, 1, DEFAULTS.MAX_REQUESTS_HARD_MAX);
+    const maxCandidates = clamp(params.max_candidates_per_type ?? DEFAULTS.MAX_CANDIDATES_PER_TYPE, 1, DEFAULTS.MAX_CANDIDATES_PER_TYPE_HARD_MAX);
     const requestCounter = new RequestCounter(maxRequests);
 
     if (!homepage_url) {
@@ -173,13 +175,28 @@ export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsPar
       }
     }
 
-    notes.push(`Discovered ${discoveredFeeds.length} feeds and ${discoveredSitemaps.length} sitemaps`);
-    logToolCall("discover_source_endpoints", params, { status_code: 200, itemCount: discoveredFeeds.length });
+    const totalFeeds = discoveredFeeds.length;
+    const totalSitemaps = discoveredSitemaps.length;
+    const cappedFeeds = discoveredFeeds.slice(0, maxCandidates);
+    const cappedSitemaps = discoveredSitemaps.slice(0, maxCandidates);
+
+    if (totalFeeds > maxCandidates) {
+      notes.push(`Capped feeds from ${totalFeeds} to ${maxCandidates} (max_candidates_per_type)`);
+    }
+    if (totalSitemaps > maxCandidates) {
+      notes.push(`Capped sitemaps from ${totalSitemaps} to ${maxCandidates} (max_candidates_per_type)`);
+    }
+
+    notes.push(`Discovered ${totalFeeds} feeds and ${totalSitemaps} sitemaps, returning ${cappedFeeds.length} feeds and ${cappedSitemaps.length} sitemaps`);
+    logToolCall("discover_source_endpoints", params, { status_code: 200, itemCount: cappedFeeds.length });
 
     return createResponse(200, {
       homepage_url,
-      discovered_feeds: discoveredFeeds,
-      discovered_sitemaps: discoveredSitemaps,
+      discovered_feeds: cappedFeeds,
+      discovered_sitemaps: cappedSitemaps,
+      total_feeds_found: totalFeeds,
+      total_sitemaps_found: totalSitemaps,
+      max_candidates_per_type: maxCandidates,
       requests_made: requestCounter.getCount(),
     }, warnings, errors, notes);
 

@@ -53,6 +53,7 @@ export function createMcpServer(): McpServer {
       allowed_domains: z.array(z.string()).optional().describe("List of allowed domains for URL validation (e.g., ['techcrunch.com', 'www.techcrunch.com'])"),
       timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000, max: 30000)"),
       max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 5, max: 10)"),
+      max_candidates_per_type: z.number().optional().describe("Maximum candidates to return per type (feeds, sitemaps). Default: 50, max: 100"),
     },
     async (params) => {
       console.log("[MCP] Tool invoked: discover_source_endpoints");
