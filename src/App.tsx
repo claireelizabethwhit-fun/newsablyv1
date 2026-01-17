@@ -116,29 +116,39 @@ export default function App() {
     setIsSubmitting(true);
     setSubmitError('');
     
+    const payload = {
+      email,
+      password,
+      name,
+      industry: selectedIndustry === 'Other' ? otherIndustry : selectedIndustry,
+      industryDefinition: industryDescription,
+      subtopics: selectedInterests,
+      roleLevel: selectedRole,
+      geography: selectedGeography,
+    };
+    
+    console.log('[ONBOARDING] Sending payload:', { ...payload, password: '***' });
+    
     try {
       const response = await fetch('/api/onboarding/complete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          password,
-          name,
-          industry: selectedIndustry === 'Other' ? otherIndustry : selectedIndustry,
-          industryDefinition: industryDescription,
-          subtopics: selectedInterests,
-          roleLevel: selectedRole,
-          geography: selectedGeography,
-        }),
+        credentials: 'include',
+        body: JSON.stringify(payload),
       });
+      
+      console.log('[ONBOARDING] Response status:', response.status);
       
       if (!response.ok) {
         const data = await response.json();
+        console.log('[ONBOARDING] Error response:', data);
         throw new Error(data.message || 'Failed to create account');
       }
       
+      console.log('[ONBOARDING] Success!');
       setCurrentStep('loading');
     } catch (error) {
+      console.error('[ONBOARDING] Catch error:', error);
       setSubmitError(error instanceof Error ? error.message : 'Failed to create account');
     } finally {
       setIsSubmitting(false);
