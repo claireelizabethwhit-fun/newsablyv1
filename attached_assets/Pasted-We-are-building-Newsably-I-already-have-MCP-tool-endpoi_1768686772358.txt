@@ -1,0 +1,69 @@
+We are building Newsably. I already have MCP tool endpoints working for discover_source_endpoints, fetch_feed_items, and fetch_article in server/mcp-server.ts.
+
+Please implement TWO new MCP tools and expose them through the existing MCP server so OpenAI Agent Builder can call them:
+
+1) Tool name: store_article_summary
+Purpose: Persist ONE article summary row into the SQL database for a given report/run/source_run.
+
+Input schema (Zod) must match exactly:
+- schema_version: "v1"
+- request_context: { request_id, report_id, run_id, source_run_id } (strings)
+- source: { name: string }
+- article: {
+    url: string,
+    title: string,
+    published_at: string,         // YYYY-MM-DD or ""
+    topics: string[] (max 6),
+    relevance_score: number (0..1),
+    selection_reason: string,
+    summary: string,
+    evidence_urls: [string]       // exactly 1 element
+  }
+
+Output schema:
+- schema_version: "v1"
+- stored: boolean
+- article_id: string
+
+Behavior:
+- Validate required fields.
+- Reject off-domain URLs if allowed_domains is available elsewhere; otherwise trust the caller but still validate URL format.
+- Insert into a table article_summaries (create if missing) with columns:
+  id (uuid pk), report_id, run_id, source_run_id, request_id, source_name,
+  url (text), title (text), published_at (text), topics (json/text),
+  relevance_score (float), selection_reason (text), summary (text),
+  evidence_urls (json/text), created_at (timestamp).
+- Enforce a uniqueness constraint: (source_run_id, url) to avoid duplicates. If duplicate, return existing id with stored=true.
+- Always return JSON that matches the output schema, never throw uncaught errors.
+
+2) Tool name: list_article_summaries
+Purpose: Read back stored summaries for Agent 2 to use.
+
+Input schema:
+- schema_version: "v1"
+- request_context: { report_id, run_id, source_run_id? } (strings)
+- limit: integer (default 200, max 500)
+
+Output schema:
+- schema_version: "v1"
+- items: array of objects with:
+  id, report_id, run_id, source_run_id, source_name, url, title, published_at,
+  topics, relevance_score, selection_reason, summary, evidence_urls
+
+Behavior:
+- Query by report_id + run_id.
+- If source_run_id provided, filter to that source run.
+- Order by relevance_score desc then created_at desc.
+- Apply limit.
+- Return items array.
+
+Implementation requirements:
+- Add Zod schemas for both tool inputs/outputs in server/mcp-server.ts (or a schemas file).
+- Register both tools with the MCP tool registry so they appear to Agent Builder.
+- Add HTTP routes if needed consistent with existing /api/tools/<tool_name> pattern.
+- Add structured logging: tool name, report_id/run_id/source_run_id, inserted/read counts, duration_ms.
+- Add basic error handling returning { stored:false, article_id:"", ... } or an errors array as appropriate, but DO NOT crash.
+
+Finally:
+- Provide me the file paths changed and the code you added.
+- Provide curl examples for both tools using my existing Bearer token auth.
