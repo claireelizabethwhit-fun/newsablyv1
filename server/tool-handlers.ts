@@ -631,6 +631,7 @@ export async function fetchArticlesBatch(params: { urls?: string[] }): Promise<T
 }
 
 export interface StoreArticleSummaryParams {
+  schema_version?: string;
   request_context?: {
     request_id?: string;
     report_id?: string;
@@ -661,60 +662,106 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
   try {
     const { request_context, source, article } = params;
 
+    // Validate schema_version
+    if (params.schema_version !== "v1") {
+      errors.push("schema_version must be 'v1'");
+    }
+
+    // Validate request_context required fields
+    if (!request_context?.report_id) {
+      errors.push("request_context.report_id is required");
+    }
+    if (!request_context?.run_id) {
+      errors.push("request_context.run_id is required");
+    }
+    if (!request_context?.source_run_id) {
+      errors.push("request_context.source_run_id is required");
+    }
+    if (!request_context?.request_id) {
+      errors.push("request_context.request_id is required");
+    }
+
+    // Validate source required fields
+    if (!source?.name) {
+      errors.push("source.name is required");
+    }
+
+    // Validate all 8 article required fields
     if (!article?.url) {
       errors.push("article.url is required");
-      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_url" });
-      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
     }
-
     if (!article?.title) {
       errors.push("article.title is required");
-      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_title" });
-      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
     }
-
+    if (!article?.published_at) {
+      errors.push("article.published_at is required");
+    }
+    if (!article?.topics || !Array.isArray(article.topics) || article.topics.length === 0) {
+      errors.push("article.topics is required (non-empty array)");
+    }
+    if (typeof article?.relevance_score !== "number") {
+      errors.push("article.relevance_score is required (number 0-1)");
+    }
+    if (!article?.selection_reason) {
+      errors.push("article.selection_reason is required");
+    }
     if (!article?.summary) {
       errors.push("article.summary is required");
-      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_summary" });
+    }
+    if (!article?.evidence_urls || !Array.isArray(article.evidence_urls) || article.evidence_urls.length === 0) {
+      errors.push("article.evidence_urls is required (non-empty array with 1 URL)");
+    }
+
+    // Return all validation errors at once
+    if (errors.length > 0) {
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
       return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
     }
 
+    // Validate URL format
     try {
-      new URL(article.url);
+      new URL(article!.url!);
     } catch {
       errors.push("article.url is not a valid URL");
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_url" });
       return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
     }
 
-    const topics = (article.topics || []).slice(0, 6);
-    if (article.topics && article.topics.length > 6) {
-      warnings.push(`Trimmed topics from ${article.topics.length} to 6`);
+    // Validate relevance_score range
+    if (article!.relevance_score! < 0 || article!.relevance_score! > 1) {
+      errors.push("article.relevance_score must be between 0 and 1");
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_relevance_score" });
+      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
     }
 
-    const relevanceScore = typeof article.relevance_score === "number" 
-      ? Math.max(0, Math.min(1, article.relevance_score)) 
-      : null;
+    // Enforce max limits with warnings
+    const topics = article!.topics!.slice(0, 6);
+    if (article!.topics!.length > 6) {
+      warnings.push(`Trimmed topics from ${article!.topics!.length} to 6`);
+    }
 
-    const evidenceUrls = (article.evidence_urls || []).slice(0, 1);
+    const evidenceUrls = article!.evidence_urls!.slice(0, 1);
+    if (article!.evidence_urls!.length > 1) {
+      warnings.push(`Trimmed evidence_urls from ${article!.evidence_urls!.length} to 1`);
+    }
 
-    const reportId = request_context?.report_id ? parseInt(request_context.report_id, 10) : null;
-    const runId = request_context?.run_id ? parseInt(request_context.run_id, 10) : null;
-    const sourceRunId = request_context?.source_run_id ? parseInt(request_context.source_run_id, 10) : null;
+    const reportId = parseInt(request_context!.report_id!, 10);
+    const runId = parseInt(request_context!.run_id!, 10);
+    const sourceRunId = parseInt(request_context!.source_run_id!, 10);
 
     const result = await storage.storeArticleSummary({
       reportId,
       runId,
       sourceRunId,
-      requestId: request_context?.request_id || null,
-      sourceName: source?.name || null,
-      url: article.url,
-      title: article.title,
-      summary: article.summary,
-      publishedAt: article.published_at || null,
+      requestId: request_context!.request_id!,
+      sourceName: source!.name!,
+      url: article!.url!,
+      title: article!.title!,
+      summary: article!.summary!,
+      publishedAt: article!.published_at!,
       topics,
-      relevanceScore,
-      selectionReason: article.selection_reason || null,
+      relevanceScore: article!.relevance_score!,
+      selectionReason: article!.selection_reason!,
       evidenceUrls,
     });
 
@@ -728,7 +775,6 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     return createResponse(200, { 
       stored: true, 
       article_id: String(result.id),
-      is_duplicate: result.isDuplicate || false,
     }, warnings, errors, notes);
 
   } catch (error) {
@@ -740,6 +786,7 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
 }
 
 export interface ListArticleSummariesParams {
+  schema_version?: string;
   request_context?: {
     report_id?: string;
     run_id?: string;
@@ -756,17 +803,30 @@ export async function listArticleSummaries(params: ListArticleSummariesParams): 
 
   try {
     const { request_context } = params;
-    const limit = Math.min(Math.max(params.limit || 200, 1), 500);
 
-    const reportId = request_context?.report_id ? parseInt(request_context.report_id, 10) : null;
-    const runId = request_context?.run_id ? parseInt(request_context.run_id, 10) : null;
-    const sourceRunId = request_context?.source_run_id ? parseInt(request_context.source_run_id, 10) : null;
+    // Validate schema_version
+    if (params.schema_version !== "v1") {
+      errors.push("schema_version must be 'v1'");
+    }
 
-    if (!reportId && !runId) {
-      errors.push("request_context.report_id or request_context.run_id is required");
-      logToolCall("list_article_summaries", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_context" });
+    // Validate required request_context fields
+    if (!request_context?.report_id) {
+      errors.push("request_context.report_id is required");
+    }
+    if (!request_context?.run_id) {
+      errors.push("request_context.run_id is required");
+    }
+
+    // Return all validation errors at once
+    if (errors.length > 0) {
+      logToolCall("list_article_summaries", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
       return createResponse(400, { items: [] }, warnings, errors, notes);
     }
+
+    const limit = Math.min(Math.max(params.limit || 200, 1), 200);
+    const reportId = parseInt(request_context!.report_id!, 10);
+    const runId = parseInt(request_context!.run_id!, 10);
+    const sourceRunId = request_context?.source_run_id ? parseInt(request_context.source_run_id, 10) : null;
 
     const items = await storage.listArticleSummaries({
       reportId,
