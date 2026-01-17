@@ -64,6 +64,11 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
   - `max_items_in_window` - Caps returned feed items (default 50, max 100)
   - `max_requests_per_tool_call` - Limits HTTP requests per call (default 5, max 10)
   - `max_chars` - Truncates extracted article text (default 10000, max 50000)
+  - `max_candidates_per_type` - Caps discovered feeds/sitemaps per type (default 50, max 100)
+- **Cost Management Constraints** (defined in DEFAULTS):
+  - `MAX_DISCOVERED_URLS: 300` - Global cap for URL discovery
+  - `MAX_ARTICLES_TO_FETCH: 25` - Maximum articles to fetch per run
+  - `MAX_ARTICLES_TO_SUMMARIZE: 8` - Maximum articles to summarize per run
 
 ### Authentication
 - Session-based authentication using express-session
