@@ -113,23 +113,33 @@ export default function App() {
   };
 
   const handleCreateAccount = async () => {
+    console.log('[ONBOARDING] handleCreateAccount called');
     setIsSubmitting(true);
     setSubmitError('');
     
-    const payload = {
-      email,
-      password,
-      name,
-      industry: selectedIndustry === 'Other' ? otherIndustry : selectedIndustry,
-      industryDefinition: industryDescription,
-      subtopics: selectedInterests,
-      roleLevel: selectedRole,
-      geography: selectedGeography,
-    };
-    
-    console.log('[ONBOARDING] Sending payload:', { ...payload, password: '***' });
-    
     try {
+      const payload = {
+        email,
+        password,
+        name,
+        industry: selectedIndustry === 'Other' ? otherIndustry : selectedIndustry,
+        industryDefinition: industryDescription,
+        subtopics: selectedInterests,
+        roleLevel: selectedRole,
+        geography: selectedGeography,
+      };
+      
+      console.log('[ONBOARDING] Payload constructed:', { 
+        email: email ? `${email.substring(0, 3)}...` : 'empty',
+        hasPassword: !!password,
+        name,
+        industry: payload.industry,
+        subtopicsCount: selectedInterests.length,
+        roleLevel: selectedRole,
+        geography: selectedGeography
+      });
+      
+      console.log('[ONBOARDING] Sending fetch request...');
       const response = await fetch('/api/onboarding/complete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -137,19 +147,30 @@ export default function App() {
         body: JSON.stringify(payload),
       });
       
-      console.log('[ONBOARDING] Response status:', response.status);
+      console.log('[ONBOARDING] Response received:', response.status, response.statusText);
       
       if (!response.ok) {
         const data = await response.json();
-        console.log('[ONBOARDING] Error response:', data);
+        console.log('[ONBOARDING] Error response data:', data);
         throw new Error(data.message || 'Failed to create account');
       }
       
-      console.log('[ONBOARDING] Success!');
+      const successData = await response.json();
+      console.log('[ONBOARDING] Success! User created:', successData);
       setCurrentStep('loading');
     } catch (error) {
-      console.error('[ONBOARDING] Catch error:', error);
-      setSubmitError(error instanceof Error ? error.message : 'Failed to create account');
+      console.error('[ONBOARDING] Error caught:', error);
+      console.error('[ONBOARDING] Error type:', error?.constructor?.name);
+      console.error('[ONBOARDING] Error message:', error instanceof Error ? error.message : String(error));
+      
+      let errorMessage = 'Failed to create account';
+      if (error instanceof Error) {
+        errorMessage = error.message;
+        if (error.message === 'Failed to fetch') {
+          errorMessage = 'Network error - please check your connection and try again';
+        }
+      }
+      setSubmitError(errorMessage);
     } finally {
       setIsSubmitting(false);
     }
