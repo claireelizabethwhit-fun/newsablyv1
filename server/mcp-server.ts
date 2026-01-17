@@ -157,6 +157,61 @@ export function createMcpServer(): McpServer {
     }
   );
 
+  server.tool(
+    "store_article_summary",
+    "Store ONE article summary into the database for a given report/run/source_run. Returns the stored article ID.",
+    {
+      request_context: z.object({
+        request_id: z.string().optional().describe("Request ID for tracing"),
+        report_id: z.string().describe("Report ID (required)"),
+        run_id: z.string().describe("Run ID (required)"),
+        source_run_id: z.string().optional().describe("Source run ID"),
+      }).describe("Context for the request"),
+      source: z.object({
+        name: z.string().describe("Source name (e.g., TechCrunch)"),
+      }).describe("Source information"),
+      article: z.object({
+        url: z.string().describe("Article URL (required)"),
+        title: z.string().describe("Article title (required)"),
+        published_at: z.string().optional().describe("Published date in YYYY-MM-DD format or empty string"),
+        topics: z.array(z.string()).max(6).optional().describe("Topics/tags (max 6)"),
+        relevance_score: z.number().min(0).max(1).optional().describe("Relevance score 0-1"),
+        selection_reason: z.string().optional().describe("Why this article was selected"),
+        summary: z.string().describe("Article summary (required)"),
+        evidence_urls: z.array(z.string()).max(1).optional().describe("Evidence URLs (exactly 1 element)"),
+      }).describe("Article data to store"),
+    },
+    async (params) => {
+      console.log("[MCP] Tool invoked: store_article_summary");
+      const result = await toolHandlers.store_article_summary(params);
+      console.log("[MCP] store_article_summary completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      };
+    }
+  );
+
+  server.tool(
+    "list_article_summaries",
+    "List stored article summaries for a given report/run. Returns summaries ordered by relevance_score desc then created_at desc.",
+    {
+      request_context: z.object({
+        report_id: z.string().describe("Report ID (required)"),
+        run_id: z.string().describe("Run ID (required)"),
+        source_run_id: z.string().optional().describe("Filter to specific source run"),
+      }).describe("Context for the query"),
+      limit: z.number().min(1).max(500).optional().describe("Maximum items to return (default: 200, max: 500)"),
+    },
+    async (params) => {
+      console.log("[MCP] Tool invoked: list_article_summaries");
+      const result = await toolHandlers.list_article_summaries(params);
+      console.log("[MCP] list_article_summaries completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      };
+    }
+  );
+
   return server;
 }
 

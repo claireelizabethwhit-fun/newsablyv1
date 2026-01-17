@@ -16,7 +16,7 @@ import {
   type PasswordResetToken, type InsertPasswordResetToken
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, inArray } from "drizzle-orm";
+import { eq, desc, and, inArray } from "drizzle-orm";
 
 export interface IStorage {
   // Users
@@ -66,6 +66,27 @@ export interface IStorage {
   getTopicFrequenciesByReport(reportId: number): Promise<{ topic: string; count: number }[]>;
   getArticleSummaryCountByReport(reportId: number): Promise<number>;
   createArticleSummary(summary: InsertArticleSummary): Promise<ArticleSummary>;
+  storeArticleSummary(data: {
+    reportId: number | null;
+    runId: number | null;
+    sourceRunId: number | null;
+    requestId: string | null;
+    sourceName: string | null;
+    url: string;
+    title: string;
+    summary: string;
+    publishedAt: string | null;
+    topics: string[];
+    relevanceScore: number | null;
+    selectionReason: string | null;
+    evidenceUrls: string[];
+  }): Promise<{ id: number; isDuplicate: boolean }>;
+  listArticleSummaries(filters: {
+    reportId: number | null;
+    runId: number | null;
+    sourceRunId: number | null;
+    limit: number;
+  }): Promise<ArticleSummary[]>;
   
   // Report Outputs
   getReportOutput(reportRunId: number): Promise<ReportOutput | undefined>;
@@ -308,6 +329,83 @@ export class DatabaseStorage implements IStorage {
   async getArticleSummaryCountByReport(reportId: number): Promise<number> {
     const summaries = await this.getArticleSummariesByReport(reportId);
     return summaries.length;
+  }
+
+  async storeArticleSummary(data: {
+    reportId: number | null;
+    runId: number | null;
+    sourceRunId: number | null;
+    requestId: string | null;
+    sourceName: string | null;
+    url: string;
+    title: string;
+    summary: string;
+    publishedAt: string | null;
+    topics: string[];
+    relevanceScore: number | null;
+    selectionReason: string | null;
+    evidenceUrls: string[];
+  }): Promise<{ id: number; isDuplicate: boolean }> {
+    if (data.sourceRunId) {
+      const existing = await db.select()
+        .from(articleSummaries)
+        .where(and(
+          eq(articleSummaries.sourceRunId, data.sourceRunId),
+          eq(articleSummaries.url, data.url)
+        ))
+        .limit(1);
+      
+      if (existing.length > 0) {
+        return { id: existing[0].id, isDuplicate: true };
+      }
+    }
+
+    const [created] = await db.insert(articleSummaries).values({
+      reportId: data.reportId,
+      runId: data.runId,
+      sourceRunId: data.sourceRunId,
+      requestId: data.requestId,
+      sourceName: data.sourceName,
+      url: data.url,
+      title: data.title,
+      summary: data.summary,
+      publishedAt: data.publishedAt,
+      topics: data.topics,
+      relevanceScore: data.relevanceScore,
+      selectionReason: data.selectionReason,
+      evidenceUrls: data.evidenceUrls,
+    }).returning();
+
+    return { id: created.id, isDuplicate: false };
+  }
+
+  async listArticleSummaries(filters: {
+    reportId: number | null;
+    runId: number | null;
+    sourceRunId: number | null;
+    limit: number;
+  }): Promise<ArticleSummary[]> {
+    const conditions = [];
+
+    if (filters.reportId) {
+      conditions.push(eq(articleSummaries.reportId, filters.reportId));
+    }
+    if (filters.runId) {
+      conditions.push(eq(articleSummaries.runId, filters.runId));
+    }
+    if (filters.sourceRunId) {
+      conditions.push(eq(articleSummaries.sourceRunId, filters.sourceRunId));
+    }
+
+    if (conditions.length === 0) {
+      return [];
+    }
+
+    return db.select()
+      .from(articleSummaries)
+      .where(and(...conditions))
+      .orderBy(desc(articleSummaries.relevanceScore), desc(articleSummaries.createdAt))
+      .limit(filters.limit);
   }
 
   // Report Outputs

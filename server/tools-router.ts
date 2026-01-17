@@ -8,6 +8,8 @@ import {
   discoverHomepageArticles,
   fetchArticle,
   fetchArticlesBatch,
+  storeArticleSummary,
+  listArticleSummaries,
 } from "./tool-handlers";
 
 const router = Router();
@@ -56,6 +58,16 @@ router.post("/fetch_article", async (req, res) => {
 
 router.post("/fetch_articles_batch", async (req, res) => {
   const result = await fetchArticlesBatch(req.body);
+  res.json(result);
+});
+
+router.post("/store_article_summary", async (req, res) => {
+  const result = await storeArticleSummary(req.body);
+  res.json(result);
+});
+
+router.post("/list_article_summaries", async (req, res) => {
+  const result = await listArticleSummaries(req.body);
   res.json(result);
 });
 

@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, text, timestamp, boolean, integer, real, json } from "drizzle-orm/pg-core";
+import { pgTable, serial, varchar, text, timestamp, boolean, integer, real, json, unique } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
 // Users table - authentication
@@ -95,17 +95,23 @@ export const sourceRuns = pgTable("source_runs", {
 // Article summaries table - source_scrolling agent output
 export const articleSummaries = pgTable("article_summaries", {
   id: serial("id").primaryKey(),
-  sourceRunId: integer("source_run_id").references(() => sourceRuns.id).notNull(),
+  reportId: integer("report_id"),
+  runId: integer("run_id"),
+  sourceRunId: integer("source_run_id").references(() => sourceRuns.id),
+  requestId: varchar("request_id", { length: 100 }),
   sourceName: varchar("source_name", { length: 255 }),
   title: text("title").notNull(),
   summary: text("summary").notNull(),
   url: varchar("url", { length: 1000 }).notNull(),
-  publishedAt: timestamp("published_at"),
+  publishedAt: varchar("published_at", { length: 20 }),
   topics: json("topics").$type<string[]>().default([]),
   relevanceScore: real("relevance_score"),
   selectionReason: text("selection_reason"),
+  evidenceUrls: json("evidence_urls").$type<string[]>().default([]),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (table) => ({
+  uniqueSourceRunUrl: unique().on(table.sourceRunId, table.url),
+}));
 
 // Report outputs table - insight agent final output
 export const reportOutputs = pgTable("report_outputs", {

@@ -630,6 +630,168 @@ export async function fetchArticlesBatch(params: { urls?: string[] }): Promise<T
   return createResponse(501, [], [], ["Batch article fetching not yet implemented - Phase 2"], []);
 }
 
+export interface StoreArticleSummaryParams {
+  request_context?: {
+    request_id?: string;
+    report_id?: string;
+    run_id?: string;
+    source_run_id?: string;
+  };
+  source?: {
+    name?: string;
+  };
+  article?: {
+    url?: string;
+    title?: string;
+    published_at?: string;
+    topics?: string[];
+    relevance_score?: number;
+    selection_reason?: string;
+    summary?: string;
+    evidence_urls?: string[];
+  };
+}
+
+export async function storeArticleSummary(params: StoreArticleSummaryParams): Promise<ToolResponse> {
+  const startTime = Date.now();
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const notes: string[] = [];
+
+  try {
+    const { request_context, source, article } = params;
+
+    if (!article?.url) {
+      errors.push("article.url is required");
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_url" });
+      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+    }
+
+    if (!article?.title) {
+      errors.push("article.title is required");
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_title" });
+      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+    }
+
+    if (!article?.summary) {
+      errors.push("article.summary is required");
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_summary" });
+      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+    }
+
+    try {
+      new URL(article.url);
+    } catch {
+      errors.push("article.url is not a valid URL");
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_url" });
+      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+    }
+
+    const topics = (article.topics || []).slice(0, 6);
+    if (article.topics && article.topics.length > 6) {
+      warnings.push(`Trimmed topics from ${article.topics.length} to 6`);
+    }
+
+    const relevanceScore = typeof article.relevance_score === "number" 
+      ? Math.max(0, Math.min(1, article.relevance_score)) 
+      : null;
+
+    const evidenceUrls = (article.evidence_urls || []).slice(0, 1);
+
+    const reportId = request_context?.report_id ? parseInt(request_context.report_id, 10) : null;
+    const runId = request_context?.run_id ? parseInt(request_context.run_id, 10) : null;
+    const sourceRunId = request_context?.source_run_id ? parseInt(request_context.source_run_id, 10) : null;
+
+    const result = await storage.storeArticleSummary({
+      reportId,
+      runId,
+      sourceRunId,
+      requestId: request_context?.request_id || null,
+      sourceName: source?.name || null,
+      url: article.url,
+      title: article.title,
+      summary: article.summary,
+      publishedAt: article.published_at || null,
+      topics,
+      relevanceScore,
+      selectionReason: article.selection_reason || null,
+      evidenceUrls,
+    });
+
+    notes.push(`Stored article summary with ID ${result.id}`);
+    logToolCall("store_article_summary", params, { 
+      status_code: 200, 
+      duration_ms: Date.now() - startTime,
+      itemCount: 1,
+    });
+
+    return createResponse(200, { 
+      stored: true, 
+      article_id: String(result.id),
+      is_duplicate: result.isDuplicate || false,
+    }, warnings, errors, notes);
+
+  } catch (error) {
+    console.error("Error in storeArticleSummary:", error);
+    errors.push((error as Error).message);
+    logToolCall("store_article_summary", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
+    return createResponse(500, { stored: false, article_id: "" }, warnings, errors, notes);
+  }
+}
+
+export interface ListArticleSummariesParams {
+  request_context?: {
+    report_id?: string;
+    run_id?: string;
+    source_run_id?: string;
+  };
+  limit?: number;
+}
+
+export async function listArticleSummaries(params: ListArticleSummariesParams): Promise<ToolResponse> {
+  const startTime = Date.now();
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const notes: string[] = [];
+
+  try {
+    const { request_context } = params;
+    const limit = Math.min(Math.max(params.limit || 200, 1), 500);
+
+    const reportId = request_context?.report_id ? parseInt(request_context.report_id, 10) : null;
+    const runId = request_context?.run_id ? parseInt(request_context.run_id, 10) : null;
+    const sourceRunId = request_context?.source_run_id ? parseInt(request_context.source_run_id, 10) : null;
+
+    if (!reportId && !runId) {
+      errors.push("request_context.report_id or request_context.run_id is required");
+      logToolCall("list_article_summaries", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_context" });
+      return createResponse(400, { items: [] }, warnings, errors, notes);
+    }
+
+    const items = await storage.listArticleSummaries({
+      reportId,
+      runId,
+      sourceRunId,
+      limit,
+    });
+
+    notes.push(`Retrieved ${items.length} article summaries`);
+    logToolCall("list_article_summaries", params, { 
+      status_code: 200, 
+      duration_ms: Date.now() - startTime,
+      itemCount: items.length,
+    });
+
+    return createResponse(200, { items }, warnings, errors, notes);
+
+  } catch (error) {
+    console.error("Error in listArticleSummaries:", error);
+    errors.push((error as Error).message);
+    logToolCall("list_article_summaries", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
+    return createResponse(500, { items: [] }, warnings, errors, notes);
+  }
+}
+
 export const toolHandlers: Record<string, (params: Record<string, unknown>) => Promise<ToolResponse>> = {
   discover_source_endpoints: discoverSourceEndpoints as (params: Record<string, unknown>) => Promise<ToolResponse>,
   fetch_feed_items: fetchFeedItems as (params: Record<string, unknown>) => Promise<ToolResponse>,
@@ -637,4 +799,6 @@ export const toolHandlers: Record<string, (params: Record<string, unknown>) => P
   discover_homepage_articles: discoverHomepageArticles,
   fetch_article: fetchArticle as (params: Record<string, unknown>) => Promise<ToolResponse>,
   fetch_articles_batch: fetchArticlesBatch,
+  store_article_summary: storeArticleSummary as (params: Record<string, unknown>) => Promise<ToolResponse>,
+  list_article_summaries: listArticleSummaries as (params: Record<string, unknown>) => Promise<ToolResponse>,
 };

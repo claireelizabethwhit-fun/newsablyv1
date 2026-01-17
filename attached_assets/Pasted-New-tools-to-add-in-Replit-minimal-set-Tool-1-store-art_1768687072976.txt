@@ -1,0 +1,137 @@
+New tools to add in Replit (minimal set)
+Tool 1: store_article_summary (write)
+
+Stores one article summary (so you can write incrementally, safely).
+
+Input schema (StoreArticleSummaryInputV1)
+
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_context", "source", "article"],
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["v1"] },
+    "request_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["report_id", "run_id", "source_run_id", "request_id"],
+      "properties": {
+        "request_id": { "type": "string" },
+        "report_id": { "type": "string" },
+        "run_id": { "type": "string" },
+        "source_run_id": { "type": "string" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": { "name": { "type": "string" } }
+    },
+    "article": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "title", "published_at", "topics", "relevance_score", "selection_reason", "summary", "evidence_urls"],
+      "properties": {
+        "url": { "type": "string" },
+        "title": { "type": "string" },
+        "published_at": { "type": "string" },
+        "topics": { "type": "array", "items": { "type": "string" }, "maxItems": 6 },
+        "relevance_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "selection_reason": { "type": "string" },
+        "summary": { "type": "string" },
+        "evidence_urls": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "type": "string" } }
+      }
+    }
+  }
+}
+
+
+Output schema (StoreArticleSummaryOutputV1)
+
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "stored", "article_id"],
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["v1"] },
+    "stored": { "type": "boolean" },
+    "article_id": { "type": "string" }
+  }
+}
+
+Tool 2: list_article_summaries (read) — used by Agent 2
+
+Fetches all stored summaries for a report/run (or one source_run).
+
+Input schema
+
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "request_context"],
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["v1"] },
+    "request_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["report_id", "run_id"],
+      "properties": {
+        "report_id": { "type": "string" },
+        "run_id": { "type": "string" },
+        "source_run_id": { "type": "string" }
+      }
+    },
+    "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 200 }
+  }
+}
+
+
+Output schema
+
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "items"],
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["v1"] },
+    "items": {
+      "type": "array",
+      "items": { "type": "object" }
+    }
+  }
+}
+
+
+(Keep items loose initially; you can tighten later once stable.)
+
+DB table (one table is enough to start)
+article_summaries
+
+Minimum columns:
+
+id (pk, uuid)
+
+report_id, run_id, source_run_id, request_id
+
+source_name
+
+url (unique per source_run_id ideally)
+
+title
+
+published_at (string date or date type)
+
+topics (json/text)
+
+relevance_score (float)
+
+selection_reason
+
+summary
+
+evidence_urls (json/text)
+
+created_at
+
+That’s all you need to persist outputs cleanly.
