@@ -70,7 +70,7 @@ export function createMcpServer(): McpServer {
     "Fetch and parse items from an RSS or Atom feed URL, filtered by time window.",
     {
       feed_url: z.string().describe("The RSS/Atom feed URL to fetch (required)"),
-      allowed_domains: z.array(z.string()).optional().describe("List of allowed domains for URL validation"),
+      allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one)"),
       time_window: timeWindowSchema,
       max_items: z.number().optional().describe("Maximum total items to inspect (default: 200, max: 500)"),
       max_items_in_window: z.number().optional().describe("Maximum items to return within time window (default: 50, max: 100)"),
@@ -126,7 +126,7 @@ export function createMcpServer(): McpServer {
     "Fetch and extract content from a single article URL. Extracts title, published date, and main text.",
     {
       url: z.string().describe("The article URL to fetch (required)"),
-      allowed_domains: z.array(z.string()).optional().describe("List of allowed domains for URL validation"),
+      allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one)"),
       max_chars: z.number().optional().describe("Maximum characters to extract (default: 10000, max: 50000)"),
       timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
       max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 1, max: 10)"),

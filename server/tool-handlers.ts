@@ -50,14 +50,16 @@ function createResponse(
 function logToolCall(
   tool: string,
   params: unknown,
-  result: { status_code: number; itemCount?: number; rejected?: Record<string, number> }
+  result: { status_code: number; itemCount?: number; rejected?: Record<string, number>; duration_ms?: number; error_code?: string }
 ) {
   const p = params as Record<string, unknown>;
   console.log(`[TOOL] ${tool}`, {
     url: p.url || p.feed_url || p.homepage_url,
     status_code: result.status_code,
+    ...(result.duration_ms !== undefined && { duration_ms: result.duration_ms }),
     ...(result.itemCount !== undefined && { items_in_window: result.itemCount }),
     ...(result.rejected && { rejected: result.rejected }),
+    ...(result.error_code && { error_code: result.error_code }),
   });
 }
 
@@ -70,6 +72,7 @@ export interface DiscoverSourceEndpointsParams {
 }
 
 export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsParams): Promise<ToolResponse> {
+  const startTime = Date.now();
   const warnings: string[] = [];
   const errors: string[] = [];
   const notes: string[] = [];
@@ -83,20 +86,20 @@ export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsPar
     if (!homepage_url) {
       const sources = await storage.getSources();
       notes.push("No homepage_url provided, returning all configured sources from database");
-      logToolCall("discover_source_endpoints", params, { status_code: 200, itemCount: sources.length });
-      return createResponse(200, { sources, discovered_feeds: [], discovered_sitemaps: [] }, warnings, errors, notes);
+      logToolCall("discover_source_endpoints", params, { status_code: 200, itemCount: sources.length, duration_ms: Date.now() - startTime });
+      return createResponse(200, { sources, homepage_checked: false, discovered_feeds: [], discovered_sitemaps: [] }, warnings, errors, notes);
     }
 
     if (allowed_domains.length > 0 && !isDomainAllowed(homepage_url, allowed_domains)) {
       errors.push(`homepage_url domain not in allowed_domains`);
-      logToolCall("discover_source_endpoints", params, { status_code: 400 });
-      return createResponse(400, undefined, warnings, errors, notes);
+      logToolCall("discover_source_endpoints", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "off_domain" });
+      return createResponse(400, { homepage_checked: false }, warnings, errors, notes);
     }
 
     if (!requestCounter.canMakeRequest()) {
       errors.push("max_requests_per_tool_call exceeded");
-      logToolCall("discover_source_endpoints", params, { status_code: 429 });
-      return createResponse(429, undefined, warnings, errors, notes);
+      logToolCall("discover_source_endpoints", params, { status_code: 429, duration_ms: Date.now() - startTime, error_code: "rate_limited" });
+      return createResponse(429, { homepage_checked: false }, warnings, errors, notes);
     }
 
     requestCounter.increment();
@@ -107,8 +110,8 @@ export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsPar
 
     if (!result.ok) {
       errors.push(result.error || `Failed to fetch homepage: HTTP ${result.status}`);
-      logToolCall("discover_source_endpoints", params, { status_code: result.status || 500 });
-      return createResponse(result.status || 500, undefined, warnings, errors, notes);
+      logToolCall("discover_source_endpoints", params, { status_code: result.status || 500, duration_ms: Date.now() - startTime, error_code: "fetch_failed" });
+      return createResponse(result.status || 500, { homepage_checked: false }, warnings, errors, notes);
     }
 
     const $ = cheerio.load(result.text || "");
@@ -188,10 +191,11 @@ export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsPar
     }
 
     notes.push(`Discovered ${totalFeeds} feeds and ${totalSitemaps} sitemaps, returning ${cappedFeeds.length} feeds and ${cappedSitemaps.length} sitemaps`);
-    logToolCall("discover_source_endpoints", params, { status_code: 200, itemCount: cappedFeeds.length });
+    logToolCall("discover_source_endpoints", params, { status_code: 200, itemCount: cappedFeeds.length, duration_ms: Date.now() - startTime });
 
     return createResponse(200, {
       homepage_url,
+      homepage_checked: true,
       discovered_feeds: cappedFeeds,
       discovered_sitemaps: cappedSitemaps,
       total_feeds_found: totalFeeds,
@@ -203,8 +207,8 @@ export async function discoverSourceEndpoints(params: DiscoverSourceEndpointsPar
   } catch (error) {
     console.error("Error in discoverSourceEndpoints:", error);
     errors.push((error as Error).message);
-    logToolCall("discover_source_endpoints", params, { status_code: 500 });
-    return createResponse(500, undefined, warnings, errors, notes);
+    logToolCall("discover_source_endpoints", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
+    return createResponse(500, { homepage_checked: false }, warnings, errors, notes);
   }
 }
 
@@ -227,6 +231,7 @@ export interface FeedItem {
 }
 
 export async function fetchFeedItems(params: FetchFeedItemsParams): Promise<ToolResponse> {
+  const startTime = Date.now();
   const warnings: string[] = [];
   const errors: string[] = [];
   const notes: string[] = [];
@@ -248,19 +253,25 @@ export async function fetchFeedItems(params: FetchFeedItemsParams): Promise<Tool
 
     if (!feed_url) {
       errors.push("feed_url is required");
-      logToolCall("fetch_feed_items", params, { status_code: 400 });
+      logToolCall("fetch_feed_items", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_feed_url" });
       return createResponse(400, undefined, warnings, errors, notes);
     }
 
-    if (allowed_domains.length > 0 && !isDomainAllowed(feed_url, allowed_domains)) {
+    if (allowed_domains.length === 0) {
+      errors.push("allowed_domains is required and must contain at least one domain");
+      logToolCall("fetch_feed_items", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_allowed_domains" });
+      return createResponse(400, undefined, warnings, errors, notes);
+    }
+
+    if (!isDomainAllowed(feed_url, allowed_domains)) {
       errors.push(`feed_url domain not in allowed_domains`);
-      logToolCall("fetch_feed_items", params, { status_code: 400 });
+      logToolCall("fetch_feed_items", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "off_domain" });
       return createResponse(400, undefined, warnings, errors, notes);
     }
 
     if (!requestCounter.canMakeRequest()) {
       errors.push("max_requests_per_tool_call exceeded");
-      logToolCall("fetch_feed_items", params, { status_code: 429 });
+      logToolCall("fetch_feed_items", params, { status_code: 429, duration_ms: Date.now() - startTime, error_code: "rate_limited" });
       return createResponse(429, undefined, warnings, errors, notes);
     }
 
@@ -275,7 +286,7 @@ export async function fetchFeedItems(params: FetchFeedItemsParams): Promise<Tool
       clearTimeout(timeoutId);
     } catch (parseError) {
       errors.push(`Failed to parse feed: ${(parseError as Error).message}`);
-      logToolCall("fetch_feed_items", params, { status_code: 502, rejected });
+      logToolCall("fetch_feed_items", params, { status_code: 502, duration_ms: Date.now() - startTime, rejected, error_code: "parse_failed" });
       return createResponse(502, { parsed_ok: false, items: [], rejected }, warnings, errors, notes);
     }
 
@@ -329,7 +340,7 @@ export async function fetchFeedItems(params: FetchFeedItemsParams): Promise<Tool
     notes.push(`Time window: ${timeWindow.start_date} to ${timeWindow.end_date}`);
     notes.push(`Inspected ${inspectedCount} items, ${items.length} in window`);
 
-    logToolCall("fetch_feed_items", params, { status_code: 200, itemCount: items.length, rejected });
+    logToolCall("fetch_feed_items", params, { status_code: 200, duration_ms: Date.now() - startTime, itemCount: items.length, rejected });
 
     return createResponse(200, {
       parsed_ok: true,
@@ -346,7 +357,7 @@ export async function fetchFeedItems(params: FetchFeedItemsParams): Promise<Tool
   } catch (error) {
     console.error("Error in fetchFeedItems:", error);
     errors.push((error as Error).message);
-    logToolCall("fetch_feed_items", params, { status_code: 500 });
+    logToolCall("fetch_feed_items", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
     return createResponse(500, undefined, warnings, errors, notes);
   }
 }
@@ -369,6 +380,7 @@ export interface ExtractedArticle {
 }
 
 export async function fetchArticle(params: FetchArticleParams): Promise<ToolResponse> {
+  const startTime = Date.now();
   const warnings: string[] = [];
   const errors: string[] = [];
   const notes: string[] = [];
@@ -382,19 +394,25 @@ export async function fetchArticle(params: FetchArticleParams): Promise<ToolResp
 
     if (!url) {
       errors.push("url is required");
-      logToolCall("fetch_article", params, { status_code: 400 });
+      logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_url" });
       return createResponse(400, undefined, warnings, errors, notes);
     }
 
-    if (allowed_domains.length > 0 && !isDomainAllowed(url, allowed_domains)) {
+    if (allowed_domains.length === 0) {
+      errors.push("allowed_domains is required and must contain at least one domain");
+      logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_allowed_domains" });
+      return createResponse(400, undefined, warnings, errors, notes);
+    }
+
+    if (!isDomainAllowed(url, allowed_domains)) {
       errors.push(`URL domain not in allowed_domains: ${extractDomain(url)}`);
-      logToolCall("fetch_article", params, { status_code: 400 });
+      logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "off_domain" });
       return createResponse(400, undefined, warnings, errors, notes);
     }
 
     if (!requestCounter.canMakeRequest()) {
       errors.push("max_requests_per_tool_call exceeded");
-      logToolCall("fetch_article", params, { status_code: 429 });
+      logToolCall("fetch_article", params, { status_code: 429, duration_ms: Date.now() - startTime, error_code: "rate_limited" });
       return createResponse(429, undefined, warnings, errors, notes);
     }
 
@@ -406,7 +424,7 @@ export async function fetchArticle(params: FetchArticleParams): Promise<ToolResp
 
     if (!result.ok) {
       errors.push(result.error || `Failed to fetch article: HTTP ${result.status}`);
-      logToolCall("fetch_article", params, { status_code: result.status || 500 });
+      logToolCall("fetch_article", params, { status_code: result.status || 500, duration_ms: Date.now() - startTime, error_code: "fetch_failed" });
       return createResponse(result.status || 500, { extracted_ok: false }, warnings, errors, notes);
     }
 
@@ -511,7 +529,7 @@ export async function fetchArticle(params: FetchArticleParams): Promise<ToolResp
       warnings.push("Could not extract published date");
     }
 
-    logToolCall("fetch_article", params, { status_code: 200 });
+    logToolCall("fetch_article", params, { status_code: 200, duration_ms: Date.now() - startTime });
 
     return createResponse(200, {
       extracted_ok: true,
@@ -522,7 +540,7 @@ export async function fetchArticle(params: FetchArticleParams): Promise<ToolResp
   } catch (error) {
     console.error("Error in fetchArticle:", error);
     errors.push((error as Error).message);
-    logToolCall("fetch_article", params, { status_code: 500 });
+    logToolCall("fetch_article", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
     return createResponse(500, { extracted_ok: false }, warnings, errors, notes);
   }
 }
