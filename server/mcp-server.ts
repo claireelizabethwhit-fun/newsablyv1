@@ -73,7 +73,7 @@ export function createMcpServer(): McpServer {
       allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one)"),
       time_window: timeWindowSchema,
       max_items: z.number().optional().describe("Maximum total items to inspect (default: 200, max: 500)"),
-      max_items_in_window: z.number().optional().describe("Maximum items to return within time window (default: 50, max: 100)"),
+      max_items_in_window: z.number().optional().describe("Maximum items to return within time window (default: 40, max: 50)"),
       timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
       max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 5, max: 10)"),
     },
@@ -127,7 +127,7 @@ export function createMcpServer(): McpServer {
     {
       url: z.string().describe("The article URL to fetch (required)"),
       allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one)"),
-      max_chars: z.number().optional().describe("Maximum characters to extract (default: 10000, max: 50000)"),
+      max_chars: z.number().optional().describe("Maximum characters to extract (default: 5000, max: 10000)"),
       timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
       max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 1, max: 10)"),
     },

@@ -792,7 +792,7 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     // Return all validation errors at once
     if (errors.length > 0) {
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
-      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+      return createResponse(400, { id: null }, warnings, errors, notes);
     }
 
     // Validate URL format
@@ -801,14 +801,14 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     } catch {
       errors.push("article.url is not a valid URL");
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_url" });
-      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+      return createResponse(400, { id: null }, warnings, errors, notes);
     }
 
     // Validate relevance_score range
     if (article!.relevance_score! < 0 || article!.relevance_score! > 1) {
       errors.push("article.relevance_score must be between 0 and 1");
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_relevance_score" });
-      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+      return createResponse(400, { id: null }, warnings, errors, notes);
     }
 
     // Enforce max limits with warnings
@@ -850,15 +850,14 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     });
 
     return createResponse(200, { 
-      stored: true, 
-      article_id: String(result.id),
+      id: `article_${result.id}`,
     }, warnings, errors, notes);
 
   } catch (error) {
     console.error("Error in storeArticleSummary:", error);
     errors.push((error as Error).message);
     logToolCall("store_article_summary", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
-    return createResponse(500, { stored: false, article_id: "" }, warnings, errors, notes);
+    return createResponse(500, { id: null }, warnings, errors, notes);
   }
 }
 
