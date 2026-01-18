@@ -1339,19 +1339,19 @@ async function storeArticleSummary(params) {
     }
     if (errors.length > 0) {
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
-      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+      return createResponse(400, { id: null }, warnings, errors, notes);
     }
     try {
       new URL(article.url);
     } catch {
       errors.push("article.url is not a valid URL");
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_url" });
-      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+      return createResponse(400, { id: null }, warnings, errors, notes);
     }
     if (article.relevance_score < 0 || article.relevance_score > 1) {
       errors.push("article.relevance_score must be between 0 and 1");
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_relevance_score" });
-      return createResponse(400, { stored: false, article_id: "" }, warnings, errors, notes);
+      return createResponse(400, { id: null }, warnings, errors, notes);
     }
     const topics = article.topics.slice(0, 6);
     if (article.topics.length > 6) {
@@ -1386,14 +1386,13 @@ async function storeArticleSummary(params) {
       itemCount: 1
     });
     return createResponse(200, {
-      stored: true,
-      article_id: String(result.id)
+      id: `article_${result.id}`
     }, warnings, errors, notes);
   } catch (error) {
     console.error("Error in storeArticleSummary:", error);
     errors.push(error.message);
     logToolCall("store_article_summary", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
-    return createResponse(500, { stored: false, article_id: "" }, warnings, errors, notes);
+    return createResponse(500, { id: null }, warnings, errors, notes);
   }
 }
 async function listArticleSummaries(params) {
@@ -1779,7 +1778,7 @@ function createMcpServer() {
       allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one)"),
       time_window: timeWindowSchema,
       max_items: z.number().optional().describe("Maximum total items to inspect (default: 200, max: 500)"),
-      max_items_in_window: z.number().optional().describe("Maximum items to return within time window (default: 50, max: 100)"),
+      max_items_in_window: z.number().optional().describe("Maximum items to return within time window (default: 40, max: 50)"),
       timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
       max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 5, max: 10)")
     },
@@ -1830,7 +1829,7 @@ function createMcpServer() {
     {
       url: z.string().describe("The article URL to fetch (required)"),
       allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one)"),
-      max_chars: z.number().optional().describe("Maximum characters to extract (default: 10000, max: 50000)"),
+      max_chars: z.number().optional().describe("Maximum characters to extract (default: 5000, max: 10000)"),
       timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
       max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 1, max: 10)")
     },
