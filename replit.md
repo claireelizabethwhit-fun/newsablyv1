@@ -50,14 +50,23 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
 - **Authentication**: Bearer token via `TOOL_SECRET` environment variable
 - **Connection URL**: `https://<your-repl>.replit.app/api/sse`
 - **Available Tools (Phase 1 - Implemented)**:
-  - `discover_source_endpoints` - Discover RSS/Atom feeds and sitemaps from homepage URL (requires homepage_url and allowed_domains). Returns structured output with `robots_txt` and `homepage_discovery` wrapper objects.
-  - `fetch_feed_items` - Parse RSS/Atom feeds with time window filtering (7-day default). Requires allowed_domains.
-  - `fetch_article` - Extract article content (title, published date, text). Requires allowed_domains.
+  - `discover_source_endpoints` - Discover RSS/Atom feeds and sitemaps from homepage URL. Required: homepage_url, allowed_domains.
+  - `fetch_feed_items` - Parse RSS/Atom feeds with time window filtering (7-day default). Required: feed_url, allowed_domains.
+  - `fetch_article` - Extract article content (title, published date, text). Required: url, allowed_domains.
+  - `store_article_summary` - Store ONE article summary to database. Required: report_id, run_id, source.name, article.url, article.title, article.summary. Optional fields have server defaults.
+  - `list_article_summaries` - List stored summaries for a report/run. Required: report_id, run_id.
 - **Available Tools (Phase 2 - Placeholder)**:
   - `fetch_sitemap_urls` - Fetch URLs from sitemaps
   - `discover_homepage_articles` - Discover articles from homepage
   - `fetch_articles_batch` - Batch fetch multiple articles
-- **Implementation**: `server/mcp-server.ts`, `server/tool-handlers.ts`, `server/tool-utils.ts`
+- **Implementation**: `server/mcp-server.ts`, `server/tool-handlers.ts`, `server/tool-utils.ts`, `server/contracts/`
+- **Contracts Layer** (`server/contracts/`): Single source of truth for Zod schemas and normalization
+  - `tool-schemas.ts` - Shared Zod schemas for all tools
+  - `defaults.ts` - Server-side default values and normalization helpers
+- **Schema Pattern**: "Minimal Required + Server Defaults"
+  - Only require what agent truly cannot infer
+  - Server fills all optional fields with sensible defaults
+  - Reduces agent failures while maintaining data integrity
 - **Safety Guardrails**:
   - `allowed_domains` - Validates URLs against allowed domain list, rejects off-domain URLs and redirects
   - `timeout_ms` - Request timeout with AbortController (default 10s)
