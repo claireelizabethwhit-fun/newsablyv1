@@ -5,7 +5,7 @@ import {
   DEFAULTS,
   safeFetch,
   isDomainAllowed,
-  normalizeDate,
+  normalizeDate as normalizeDateUtil,
   isDateInWindow,
   getDefaultTimeWindow,
   RequestCounter,
@@ -13,6 +13,14 @@ import {
   clamp,
   extractDomain,
 } from "./tool-utils";
+import {
+  ensureSchemaVersion,
+  ensureRequestId,
+  normalizeDate,
+  normalizeArticleForStorage,
+  normalizeRequestContext,
+  clampNumber,
+} from "./contracts";
 
 const rssParser = new Parser({
   timeout: DEFAULTS.TIMEOUT_MS,
@@ -739,54 +747,25 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
   try {
     const { request_context, source, article } = params;
 
-    // Validate schema_version
-    if (params.schema_version !== "v1") {
-      errors.push("schema_version must be 'v1'");
-    }
-
-    // Validate request_context required fields
+    // Validate ONLY required fields (minimal required approach)
+    // Required: report_id, run_id, source.name, article.url, article.title, article.summary
     if (!request_context?.report_id) {
       errors.push("request_context.report_id is required");
     }
     if (!request_context?.run_id) {
       errors.push("request_context.run_id is required");
     }
-    if (!request_context?.source_run_id) {
-      errors.push("request_context.source_run_id is required");
-    }
-    if (!request_context?.request_id) {
-      errors.push("request_context.request_id is required");
-    }
-
-    // Validate source required fields
     if (!source?.name) {
       errors.push("source.name is required");
     }
-
-    // Validate all 8 article required fields
     if (!article?.url) {
       errors.push("article.url is required");
     }
     if (!article?.title) {
       errors.push("article.title is required");
     }
-    if (!article?.published_at) {
-      errors.push("article.published_at is required");
-    }
-    if (!article?.topics || !Array.isArray(article.topics) || article.topics.length === 0) {
-      errors.push("article.topics is required (non-empty array)");
-    }
-    if (typeof article?.relevance_score !== "number") {
-      errors.push("article.relevance_score is required (number 0-1)");
-    }
-    if (!article?.selection_reason) {
-      errors.push("article.selection_reason is required");
-    }
     if (!article?.summary) {
       errors.push("article.summary is required");
-    }
-    if (!article?.evidence_urls || !Array.isArray(article.evidence_urls) || article.evidence_urls.length === 0) {
-      errors.push("article.evidence_urls is required (non-empty array with 1 URL)");
     }
 
     // Return all validation errors at once
@@ -804,42 +783,53 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
 
-    // Validate relevance_score range
-    if (article!.relevance_score! < 0 || article!.relevance_score! > 1) {
+    // Validate relevance_score range if provided
+    if (article!.relevance_score !== undefined && (article!.relevance_score < 0 || article!.relevance_score > 1)) {
       errors.push("article.relevance_score must be between 0 and 1");
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_relevance_score" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
 
-    // Enforce max limits with warnings
-    const topics = article!.topics!.slice(0, 6);
-    if (article!.topics!.length > 6) {
-      warnings.push(`Trimmed topics from ${article!.topics!.length} to 6`);
-    }
+    // Apply server defaults using contracts helpers
+    const normalizedContext = normalizeRequestContext({
+      request_id: request_context!.request_id,
+      report_id: request_context!.report_id!,
+      run_id: request_context!.run_id!,
+      source_run_id: request_context!.source_run_id,
+    });
 
-    const evidenceUrls = article!.evidence_urls!.slice(0, 1);
-    if (article!.evidence_urls!.length > 1) {
-      warnings.push(`Trimmed evidence_urls from ${article!.evidence_urls!.length} to 1`);
-    }
+    // Normalize article with server defaults (evidence_urls, topics, etc.)
+    const { article: normalizedArticle, warnings: articleWarnings } = normalizeArticleForStorage({
+      url: article!.url!,
+      title: article!.title!,
+      summary: article!.summary!,
+      published_at: article!.published_at,
+      topics: article!.topics,
+      relevance_score: article!.relevance_score,
+      selection_reason: article!.selection_reason,
+      evidence_urls: article!.evidence_urls,
+    });
 
-    const reportId = parseInt(request_context!.report_id!, 10);
-    const runId = parseInt(request_context!.run_id!, 10);
-    const sourceRunId = parseInt(request_context!.source_run_id!, 10);
+    warnings.push(...articleWarnings);
+
+    const reportId = parseInt(normalizedContext.report_id, 10);
+    const runId = parseInt(normalizedContext.run_id, 10);
+    const sourceRunId = normalizedContext.source_run_id ? parseInt(normalizedContext.source_run_id, 10) : null;
 
     const result = await storage.storeArticleSummary({
       reportId,
       runId,
-      sourceRunId,
-      requestId: request_context!.request_id!,
+      sourceRunId: sourceRunId as number,
+      requestId: normalizedContext.request_id,
       sourceName: source!.name!,
-      url: article!.url!,
-      title: article!.title!,
-      summary: article!.summary!,
-      publishedAt: article!.published_at!,
-      topics,
-      relevanceScore: article!.relevance_score!,
-      selectionReason: article!.selection_reason!,
-      evidenceUrls,
+      url: normalizedArticle.url,
+      title: normalizedArticle.title,
+      summary: normalizedArticle.summary,
+      publishedAt: normalizedArticle.published_at || "",
+      topics: normalizedArticle.topics,
+      relevanceScore: normalizedArticle.relevance_score,
+      selectionReason: normalizedArticle.selection_reason,
+      evidenceUrls: normalizedArticle.evidence_urls,
     });
 
     notes.push(`Stored article summary with ID ${result.id}`);
@@ -880,12 +870,10 @@ export async function listArticleSummaries(params: ListArticleSummariesParams): 
   try {
     const { request_context } = params;
 
-    // Validate schema_version
-    if (params.schema_version !== "v1") {
-      errors.push("schema_version must be 'v1'");
-    }
+    // schema_version is optional - server defaults to "v1"
+    // No validation needed
 
-    // Validate required request_context fields
+    // Validate ONLY required request_context fields
     if (!request_context?.report_id) {
       errors.push("request_context.report_id is required");
     }
@@ -899,7 +887,8 @@ export async function listArticleSummaries(params: ListArticleSummariesParams): 
       return createResponse(400, { items: [] }, warnings, errors, notes);
     }
 
-    const limit = Math.min(Math.max(params.limit || 200, 1), 200);
+    // Apply server defaults: limit defaults to 200, max 500
+    const limit = clampNumber(params.limit, 200, 500);
     const reportId = parseInt(request_context!.report_id!, 10);
     const runId = parseInt(request_context!.run_id!, 10);
     const sourceRunId = request_context?.source_run_id ? parseInt(request_context.source_run_id, 10) : null;
