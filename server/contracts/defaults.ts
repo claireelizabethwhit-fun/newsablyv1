@@ -108,15 +108,25 @@ export function ensureTimeWindow(
 // NUMERIC DEFAULTS WITH CLAMPING
 // =============================================================================
 
+/**
+ * Safely converts any value to a finite number, returning default if NaN/Infinity/undefined.
+ * This prevents "invalid input syntax for type integer: NaN" database errors.
+ */
+export function toFiniteNumberOrDefault(value: unknown, defaultVal: number): number {
+  if (value === undefined || value === null) {
+    return defaultVal;
+  }
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : defaultVal;
+}
+
 export function clampNumber(
   value: number | undefined,
   defaultVal: number,
   max: number
 ): number {
-  if (value === undefined) {
-    return defaultVal;
-  }
-  return Math.min(Math.max(value, 0), max);
+  const n = toFiniteNumberOrDefault(value, defaultVal);
+  return Math.min(Math.max(n, 0), max);
 }
 
 // =============================================================================
@@ -174,7 +184,7 @@ export function normalizeArticleForStorage(
     summary: article.summary,
     published_at: normalizeDate(article.published_at),
     topics,
-    relevance_score: article.relevance_score ?? 0,
+    relevance_score: toFiniteNumberOrDefault(article.relevance_score, 0),
     selection_reason: article.selection_reason ?? "",
     evidence_urls,
   };

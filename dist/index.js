@@ -885,11 +885,16 @@ function normalizeEvidenceUrls(evidenceUrls, articleUrl) {
   }
   return { evidence_urls: evidenceUrls, warning: null };
 }
-function clampNumber(value, defaultVal, max) {
-  if (value === void 0) {
+function toFiniteNumberOrDefault(value, defaultVal) {
+  if (value === void 0 || value === null) {
     return defaultVal;
   }
-  return Math.min(Math.max(value, 0), max);
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : defaultVal;
+}
+function clampNumber(value, defaultVal, max) {
+  const n = toFiniteNumberOrDefault(value, defaultVal);
+  return Math.min(Math.max(n, 0), max);
 }
 function normalizeArticleForStorage(article) {
   const warnings = [];
@@ -911,7 +916,7 @@ function normalizeArticleForStorage(article) {
     summary: article.summary,
     published_at: normalizeDate2(article.published_at),
     topics,
-    relevance_score: article.relevance_score ?? 0,
+    relevance_score: toFiniteNumberOrDefault(article.relevance_score, 0),
     selection_reason: article.selection_reason ?? "",
     evidence_urls
   };
