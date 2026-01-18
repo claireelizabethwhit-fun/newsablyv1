@@ -833,23 +833,51 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
 
     const reportId = reportIdResult.value!;
     const runId = runIdResult.value!;
-    const sourceRunId = sourceRunIdResult.value;
+    let sourceRunId = sourceRunIdResult.value;
 
-    const result = await storage.storeArticleSummary({
-      reportId,
-      runId,
-      sourceRunId: sourceRunId as number,
-      requestId: normalizedContext.request_id,
-      sourceName: source!.name!,
-      url: normalizedArticle.url,
-      title: normalizedArticle.title,
-      summary: normalizedArticle.summary,
-      publishedAt: normalizedArticle.published_at || "",
-      topics: normalizedArticle.topics,
-      relevanceScore: normalizedArticle.relevance_score,
-      selectionReason: normalizedArticle.selection_reason,
-      evidenceUrls: normalizedArticle.evidence_urls,
-    });
+    // Try to store with source_run_id first, fall back to null if FK constraint fails
+    let result: { id: number; isDuplicate: boolean };
+    try {
+      result = await storage.storeArticleSummary({
+        reportId,
+        runId,
+        sourceRunId: sourceRunId as number,
+        requestId: normalizedContext.request_id,
+        sourceName: source!.name!,
+        url: normalizedArticle.url,
+        title: normalizedArticle.title,
+        summary: normalizedArticle.summary,
+        publishedAt: normalizedArticle.published_at || "",
+        topics: normalizedArticle.topics,
+        relevanceScore: normalizedArticle.relevance_score,
+        selectionReason: normalizedArticle.selection_reason,
+        evidenceUrls: normalizedArticle.evidence_urls,
+      });
+    } catch (dbError) {
+      const errorMsg = (dbError as Error).message || "";
+      // Check for FK constraint violation on source_run_id
+      if (errorMsg.includes("source_run_id") && errorMsg.includes("foreign key")) {
+        warnings.push(`source_run_id ${sourceRunId} not found in source_runs table; storing without source_run_id`);
+        sourceRunId = null;
+        result = await storage.storeArticleSummary({
+          reportId,
+          runId,
+          sourceRunId: null,
+          requestId: normalizedContext.request_id,
+          sourceName: source!.name!,
+          url: normalizedArticle.url,
+          title: normalizedArticle.title,
+          summary: normalizedArticle.summary,
+          publishedAt: normalizedArticle.published_at || "",
+          topics: normalizedArticle.topics,
+          relevanceScore: normalizedArticle.relevance_score,
+          selectionReason: normalizedArticle.selection_reason,
+          evidenceUrls: normalizedArticle.evidence_urls,
+        });
+      } else {
+        throw dbError;
+      }
+    }
 
     notes.push(`Stored article summary with ID ${result.id}`);
     logToolCall("store_article_summary", params, { 
