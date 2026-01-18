@@ -1,0 +1,141 @@
+/**
+ * Shared Zod schemas for all MCP tools.
+ * Single source of truth - used by both mcp-server.ts and tool-handlers.ts
+ * 
+ * Principle: "Minimal Required + Server Defaults"
+ * - Only require what agent truly cannot infer
+ * - Server fills all optional fields with sensible defaults
+ */
+
+import { z } from "zod";
+
+// =============================================================================
+// COMMON SCHEMAS
+// =============================================================================
+
+export const schemaVersionSchema = z.literal("v1").optional().describe(
+  "Schema version (optional, server defaults to 'v1')"
+);
+
+export const requestContextSchema = z.object({
+  request_id: z.string().optional().describe("Request ID for tracing (optional, server generates UUID if missing)"),
+  report_id: z.string().describe("Report ID (required)"),
+  run_id: z.string().describe("Run ID (required)"),
+  source_run_id: z.string().optional().describe("Source run ID (optional)"),
+}).describe("Context for the request");
+
+export const allowedDomainsSchema = z.array(z.string()).min(1).describe(
+  "List of allowed domains for URL validation (required, at least one)"
+);
+
+export const timeWindowSchema = z.object({
+  start_date: z.string().describe("Start date in YYYY-MM-DD format (inclusive)"),
+  end_date: z.string().describe("End date in YYYY-MM-DD format (inclusive)"),
+}).optional().describe("Time window for filtering items (optional, defaults to last 7 days)");
+
+// =============================================================================
+// DISCOVER SOURCE ENDPOINTS
+// =============================================================================
+
+export const discoverSourceEndpointsInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  homepage_url: z.string().describe("Homepage URL to discover feeds from (required)"),
+  allowed_domains: allowedDomainsSchema,
+  timeout_ms: z.number().optional().describe("Request timeout in ms (optional, default: 10000, max: 30000)"),
+  max_requests_per_tool_call: z.number().optional().describe("Max HTTP requests per call (optional, default: 5, max: 10)"),
+  max_candidates_per_type: z.number().optional().describe("Max candidates per type (optional, default: 50, max: 100)"),
+});
+
+export type DiscoverSourceEndpointsInput = z.infer<typeof discoverSourceEndpointsInputSchema>;
+
+// =============================================================================
+// FETCH FEED ITEMS
+// =============================================================================
+
+export const fetchFeedItemsInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  feed_url: z.string().describe("The RSS/Atom feed URL to fetch (required)"),
+  allowed_domains: allowedDomainsSchema,
+  time_window: timeWindowSchema,
+  max_items: z.number().optional().describe("Max total items to inspect (optional, default: 200, max: 500)"),
+  max_items_in_window: z.number().optional().describe("Max items to return within time window (optional, default: 40, max: 50)"),
+  timeout_ms: z.number().optional().describe("Request timeout in ms (optional, default: 10000)"),
+  max_requests_per_tool_call: z.number().optional().describe("Max HTTP requests per call (optional, default: 5, max: 10)"),
+});
+
+export type FetchFeedItemsInput = z.infer<typeof fetchFeedItemsInputSchema>;
+
+// =============================================================================
+// FETCH ARTICLE
+// =============================================================================
+
+export const fetchArticleInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  url: z.string().describe("The article URL to fetch (required)"),
+  allowed_domains: allowedDomainsSchema,
+  max_chars: z.number().optional().describe("Max characters to extract (optional, default: 5000, max: 10000)"),
+  timeout_ms: z.number().optional().describe("Request timeout in ms (optional, default: 10000)"),
+  max_requests_per_tool_call: z.number().optional().describe("Max HTTP requests per call (optional, default: 1, max: 10)"),
+});
+
+export type FetchArticleInput = z.infer<typeof fetchArticleInputSchema>;
+
+// =============================================================================
+// STORE ARTICLE SUMMARY
+// =============================================================================
+
+export const storeArticleSummaryInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  request_context: z.object({
+    request_id: z.string().optional().describe("Request ID for tracing (optional, server generates UUID)"),
+    report_id: z.string().describe("Report ID (required)"),
+    run_id: z.string().describe("Run ID (required)"),
+    source_run_id: z.string().optional().describe("Source run ID (optional)"),
+  }).describe("Context for the request"),
+  source: z.object({
+    name: z.string().describe("Source name (required, e.g., TechCrunch)"),
+  }).describe("Source information"),
+  article: z.object({
+    url: z.string().describe("Article URL (required)"),
+    title: z.string().describe("Article title (required)"),
+    published_at: z.string().optional().describe("Published date YYYY-MM-DD (optional, server defaults to null)"),
+    topics: z.array(z.string()).max(6).optional().describe("Topics/tags (optional, default: [], max: 6)"),
+    relevance_score: z.number().min(0).max(1).optional().describe("Relevance score 0-1 (optional, default: 0)"),
+    selection_reason: z.string().optional().describe("Why this article was selected (optional, default: '')"),
+    summary: z.string().describe("Article summary (required)"),
+    evidence_urls: z.array(z.string()).max(1).optional().describe("Evidence URLs (optional, server auto-fills with [article.url])"),
+  }).describe("Article data to store"),
+});
+
+export type StoreArticleSummaryInput = z.infer<typeof storeArticleSummaryInputSchema>;
+
+// =============================================================================
+// LIST ARTICLE SUMMARIES
+// =============================================================================
+
+export const listArticleSummariesInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  request_context: z.object({
+    report_id: z.string().describe("Report ID (required)"),
+    run_id: z.string().describe("Run ID (required)"),
+    source_run_id: z.string().optional().describe("Filter to specific source run (optional)"),
+  }).describe("Context for the query"),
+  limit: z.number().min(1).max(500).optional().describe("Max items to return (optional, default: 200, max: 500)"),
+});
+
+export type ListArticleSummariesInput = z.infer<typeof listArticleSummariesInputSchema>;
+
+// =============================================================================
+// RESPONSE SCHEMAS
+// =============================================================================
+
+export const toolResponseSchema = z.object({
+  schema_version: z.literal("v1"),
+  status_code: z.number(),
+  warnings: z.array(z.string()),
+  errors: z.array(z.string()),
+  notes: z.array(z.string()),
+  data: z.unknown(),
+});
+
+export type ToolResponse = z.infer<typeof toolResponseSchema>;

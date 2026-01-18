@@ -1,0 +1,210 @@
+/**
+ * Server-side defaults and normalization helpers.
+ * Applies defaults for optional fields and normalizes input.
+ */
+
+import { randomUUID } from "crypto";
+
+// =============================================================================
+// SCHEMA VERSION
+// =============================================================================
+
+export function ensureSchemaVersion(version: string | undefined): "v1" {
+  return "v1";
+}
+
+// =============================================================================
+// REQUEST ID
+// =============================================================================
+
+export function ensureRequestId(requestId: string | undefined): string {
+  return requestId || randomUUID();
+}
+
+// =============================================================================
+// DATE NORMALIZATION
+// =============================================================================
+
+export function normalizeDate(dateStr: string | undefined | null): string | null {
+  if (!dateStr || dateStr.trim() === "") {
+    return null;
+  }
+  return dateStr.trim();
+}
+
+// =============================================================================
+// EVIDENCE URLS (Strict Overwrite + Warning)
+// =============================================================================
+
+export interface EvidenceUrlsResult {
+  evidence_urls: string[];
+  warning: string | null;
+}
+
+export function normalizeEvidenceUrls(
+  evidenceUrls: string[] | undefined,
+  articleUrl: string
+): EvidenceUrlsResult {
+  const canonical = [articleUrl];
+  
+  if (!evidenceUrls || evidenceUrls.length === 0) {
+    return { evidence_urls: canonical, warning: null };
+  }
+  
+  if (evidenceUrls.length !== 1) {
+    return { 
+      evidence_urls: canonical, 
+      warning: `evidence_urls had ${evidenceUrls.length} items, expected 1; overwritten to [article.url]` 
+    };
+  }
+  
+  const providedUrl = evidenceUrls[0];
+  
+  try {
+    new URL(providedUrl);
+  } catch {
+    return { 
+      evidence_urls: canonical, 
+      warning: `evidence_urls[0] was invalid URL; overwritten to [article.url]` 
+    };
+  }
+  
+  if (providedUrl !== articleUrl) {
+    return { 
+      evidence_urls: canonical, 
+      warning: `evidence_overridden: evidence_urls[0] differed from article.url; set to [article.url]` 
+    };
+  }
+  
+  return { evidence_urls: evidenceUrls, warning: null };
+}
+
+// =============================================================================
+// TIME WINDOW (Default to last 7 days)
+// =============================================================================
+
+export interface TimeWindow {
+  start_date: string;
+  end_date: string;
+}
+
+export function ensureTimeWindow(
+  timeWindow: TimeWindow | undefined
+): TimeWindow {
+  if (timeWindow) {
+    return timeWindow;
+  }
+  
+  const now = new Date();
+  const endDate = now.toISOString().split("T")[0];
+  const startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .split("T")[0];
+  
+  return { start_date: startDate, end_date: endDate };
+}
+
+// =============================================================================
+// NUMERIC DEFAULTS WITH CLAMPING
+// =============================================================================
+
+export function clampNumber(
+  value: number | undefined,
+  defaultVal: number,
+  max: number
+): number {
+  if (value === undefined) {
+    return defaultVal;
+  }
+  return Math.min(Math.max(value, 0), max);
+}
+
+// =============================================================================
+// STORE ARTICLE SUMMARY DEFAULTS
+// =============================================================================
+
+export interface NormalizedArticle {
+  url: string;
+  title: string;
+  summary: string;
+  published_at: string | null;
+  topics: string[];
+  relevance_score: number;
+  selection_reason: string;
+  evidence_urls: string[];
+}
+
+export interface NormalizeArticleResult {
+  article: NormalizedArticle;
+  warnings: string[];
+}
+
+export function normalizeArticleForStorage(
+  article: {
+    url: string;
+    title: string;
+    summary: string;
+    published_at?: string;
+    topics?: string[];
+    relevance_score?: number;
+    selection_reason?: string;
+    evidence_urls?: string[];
+  }
+): NormalizeArticleResult {
+  const warnings: string[] = [];
+  
+  const { evidence_urls, warning: evidenceWarning } = normalizeEvidenceUrls(
+    article.evidence_urls,
+    article.url
+  );
+  
+  if (evidenceWarning) {
+    warnings.push(evidenceWarning);
+  }
+  
+  let topics = article.topics || [];
+  if (topics.length > 6) {
+    warnings.push(`Trimmed topics from ${topics.length} to 6`);
+    topics = topics.slice(0, 6);
+  }
+  
+  const normalized: NormalizedArticle = {
+    url: article.url,
+    title: article.title,
+    summary: article.summary,
+    published_at: normalizeDate(article.published_at),
+    topics,
+    relevance_score: article.relevance_score ?? 0,
+    selection_reason: article.selection_reason ?? "",
+    evidence_urls,
+  };
+  
+  return { article: normalized, warnings };
+}
+
+// =============================================================================
+// REQUEST CONTEXT DEFAULTS
+// =============================================================================
+
+export interface NormalizedRequestContext {
+  request_id: string;
+  report_id: string;
+  run_id: string;
+  source_run_id: string | null;
+}
+
+export function normalizeRequestContext(
+  context: {
+    request_id?: string;
+    report_id: string;
+    run_id: string;
+    source_run_id?: string;
+  }
+): NormalizedRequestContext {
+  return {
+    request_id: ensureRequestId(context.request_id),
+    report_id: context.report_id,
+    run_id: context.run_id,
+    source_run_id: context.source_run_id || null,
+  };
+}
