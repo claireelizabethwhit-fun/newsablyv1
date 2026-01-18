@@ -1,0 +1,64 @@
+Best approach for your use case (given the failures + cost/timeouts)
+
+Make evidence_urls optional in input, and have the server default it.
+This reduces agent failures and removes one more “gotcha” field the model can mess up.
+
+But I would still validate matching when evidence_urls is provided, unless you truly need multi-hop citations right now.
+
+Recommended rule set (balanced + robust)
+
+Input (Agent → tool):
+
+evidence_urls: optional
+
+If provided:
+
+must be an array
+
+must have exactly 1 string
+
+must be a valid URL
+
+must be allowed-domain
+
+should equal article.url (recommended for your current architecture)
+
+Server behavior:
+
+If evidence_urls missing OR empty OR invalid → set evidence_urls = [article.url]
+
+If evidence_urls[0] differs from article.url:
+
+Option 1 (strict, my pick for now): overwrite to [article.url] and add a warning like evidence_overridden
+
+Option 2 (flexible later): accept it (but only if same allowed domain), store it separately as source_url or canonical_url
+
+Why I’d choose “strict overwrite + warning” right now
+
+Because your current problems are about agent reliability and schema/tool mismatch, not sophisticated citation graphs. Letting the agent supply a different URL introduces:
+
+more validation paths
+
+more failures (“off-domain”, malformed URL, list length errors)
+
+inconsistent downstream behavior for Agent 2 (“what does evidence mean?”)
+
+You can absolutely add “original/canonical source” later, but it should be a separate field to avoid overloading the meaning of evidence_urls.
+
+What to change (concrete)
+
+1) Update the store_article_summary Zod contract
+
+Make evidence_urls optional: z.array(z.string().url()).length(1).optional()
+
+2) In the handler, normalize
+
+const evidence_urls = input.article.evidence_urls?.length === 1 ? input.article.evidence_urls : [input.article.url];
+
+If provided but different → set to [article.url] and push warning.
+
+3) Update the agent prompt (one line)
+
+“Omit evidence_urls; the server will set it to [url].”
+
+This removes a recurring failure mode and should improve completion rates immediately.

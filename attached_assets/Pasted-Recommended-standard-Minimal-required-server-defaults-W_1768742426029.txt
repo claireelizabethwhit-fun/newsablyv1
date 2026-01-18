@@ -1,0 +1,179 @@
+Recommended standard: “Minimal required + server defaults”
+Why
+
+Agents are probabilistic: if you require too many fields, you’ll get more failures.
+
+The backend can deterministically fill defaults (and validate hard rules like domains, time windows).
+
+Keeps payloads small and prevents schema-related crashes.
+
+Rule of thumb
+
+Tools should require only what they truly cannot infer.
+
+Everything else is optional and gets defaulted server-side.
+
+Decide once: what’s required vs optional for store_article_summary
+✅ Required (must be required in Zod and enforced in handler)
+
+These are fundamental to storing and traceability:
+
+Top-level
+
+schema_version (required, enum "v1") ← if you want cross-tool consistency, make it real everywhere.
+
+request_context.report_id (required)
+
+request_context.run_id (required)
+
+source.name (required)
+
+Article
+
+article.url (required)
+
+article.title (required)
+
+article.summary (required)
+
+article.evidence_urls (required, exactly 1 element [url])
+(This is your provenance anchor; don’t make it optional.)
+
+✅ Optional (allowed missing; backend fills defaults)
+
+request_context.request_id (optional; backend can generate one if missing)
+
+request_context.source_run_id (optional; backend can generate or accept missing)
+
+article.published_at (optional; store null if missing)
+
+article.topics (optional; default [])
+
+article.relevance_score (optional; default 0)
+
+article.selection_reason (optional; default "")
+
+Formatting standard
+
+Inputs to tools: prefer omit optional fields instead of ""
+(except where you’ve explicitly decided "" is allowed).
+
+In DB: store missing as NULL/empty array.
+
+Agent final output schema: if you require strings, use "" there (fine).
+
+Fix the mismatch: pick one of these two routes
+Option A (best): Make handlers match schemas
+
+Update tool-handlers.ts so it does not require fields Zod marks optional.
+
+Concretely:
+
+Parse with the Zod schema.
+
+Apply defaults after parsing.
+
+Example defaulting logic:
+
+published_at: if missing or "" → store NULL
+
+topics: missing → []
+
+relevance_score: missing → 0
+
+selection_reason: missing → ""
+
+request_id: missing → generate UUID
+
+source_run_id: missing → generate UUID or leave null
+
+This makes the system resilient and removes the “agent forgot a field → tool crash” failure mode.
+
+Option B: Make schemas match handlers
+
+If you truly want everything required, then:
+
+Update Zod to require all those fields,
+
+Update MCP tool schema,
+
+Update agent prompt so it always sends them,
+
+And accept higher failure risk + more tokens.
+
+Given your debugging goals + budget sensitivity, I’d avoid this.
+
+Make it consistent across all tools: your “contract pattern”
+
+To prevent future drift, use the same shape everywhere:
+
+1) Every tool request includes
+
+schema_version: "v1"
+
+request_context: { report_id, run_id, request_id?, source_run_id? }
+
+2) Every tool response includes
+
+schema_version
+
+status_code
+
+warnings: []
+
+errors: []
+
+notes: [] (keep short)
+
+data: { ... }
+
+3) Single source of truth
+
+Create server/contracts/*.ts and export Zod schemas from there:
+
+Tool definitions (MCP) use these schemas
+
+Tool handlers parse using these schemas
+
+Tests use these schemas
+
+No more copying schemas into multiple places.
+
+Two important implementation details (to stop silent failures)
+A) Handle empty string dates safely
+
+Right now your schema description says “YYYY-MM-DD or empty string”.
+If you keep allowing "", do it explicitly:
+
+Accept: z.string().regex(...) or z.literal("")
+
+Or preprocess: treat "" as undefined
+
+This prevents “date present but invalid” weirdness.
+
+B) Decide whether schemas are strict
+
+If you use z.strict() and the agent sends an extra field (like earlier schema_version), it will fail.
+So either:
+
+keep schemas strict but ensure prompt matches exactly, or
+
+allow passthrough for some tools (.passthrough()) if you expect drift
+
+For reliability, I’d keep tool inputs strict once you’ve stabilized them.
+
+What I recommend you do next (concrete)
+
+Add schema_version to the Zod schema for store_article_summary (required).
+
+Change tool-handlers.ts to only require the “required set” above.
+
+Add server-side defaults for all optional fields.
+
+Update the agent prompt’s store call to:
+
+always include schema_version
+
+always include evidence_urls: [url]
+
+omit optional fields when unknown (don’t send "" for published_at unless you intentionally allow it)
