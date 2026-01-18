@@ -17,6 +17,8 @@ import {
   normalizeArticleForStorage,
   normalizeRequestContext,
   clampNumber,
+  parseIntId,
+  parseOptionalIntId,
 } from "./contracts";
 
 const rssParser = new Parser({
@@ -809,9 +811,29 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
 
     warnings.push(...articleWarnings);
 
-    const reportId = parseInt(normalizedContext.report_id, 10);
-    const runId = parseInt(normalizedContext.run_id, 10);
-    const sourceRunId = normalizedContext.source_run_id ? parseInt(normalizedContext.source_run_id, 10) : null;
+    // Validate ID fields are numeric integers (required for database FK columns)
+    const reportIdResult = parseIntId(normalizedContext.report_id, "request_context.report_id");
+    const runIdResult = parseIntId(normalizedContext.run_id, "request_context.run_id");
+    const sourceRunIdResult = parseOptionalIntId(normalizedContext.source_run_id, "request_context.source_run_id");
+
+    if (reportIdResult.error) {
+      errors.push(reportIdResult.error);
+    }
+    if (runIdResult.error) {
+      errors.push(runIdResult.error);
+    }
+    if (sourceRunIdResult.error) {
+      errors.push(sourceRunIdResult.error);
+    }
+
+    if (errors.length > 0) {
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_id_format" });
+      return createResponse(400, { id: null }, warnings, errors, notes);
+    }
+
+    const reportId = reportIdResult.value!;
+    const runId = runIdResult.value!;
+    const sourceRunId = sourceRunIdResult.value;
 
     const result = await storage.storeArticleSummary({
       reportId,
@@ -884,11 +906,31 @@ export async function listArticleSummaries(params: ListArticleSummariesParams): 
       return createResponse(400, { items: [] }, warnings, errors, notes);
     }
 
+    // Validate ID fields are numeric integers (required for database FK columns)
+    const reportIdResult = parseIntId(request_context!.report_id!, "request_context.report_id");
+    const runIdResult = parseIntId(request_context!.run_id!, "request_context.run_id");
+    const sourceRunIdResult = parseOptionalIntId(request_context?.source_run_id, "request_context.source_run_id");
+
+    if (reportIdResult.error) {
+      errors.push(reportIdResult.error);
+    }
+    if (runIdResult.error) {
+      errors.push(runIdResult.error);
+    }
+    if (sourceRunIdResult.error) {
+      errors.push(sourceRunIdResult.error);
+    }
+
+    if (errors.length > 0) {
+      logToolCall("list_article_summaries", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_id_format" });
+      return createResponse(400, { items: [] }, warnings, errors, notes);
+    }
+
     // Apply server defaults: limit defaults to 200, max 500
     const limit = clampNumber(params.limit, 200, 500);
-    const reportId = parseInt(request_context!.report_id!, 10);
-    const runId = parseInt(request_context!.run_id!, 10);
-    const sourceRunId = request_context?.source_run_id ? parseInt(request_context.source_run_id, 10) : null;
+    const reportId = reportIdResult.value!;
+    const runId = runIdResult.value!;
+    const sourceRunId = sourceRunIdResult.value;
 
     const items = await storage.listArticleSummaries({
       reportId,

@@ -129,6 +129,54 @@ export function clampNumber(
   return Math.min(Math.max(n, 0), max);
 }
 
+/**
+ * Parse a string ID to integer with validation.
+ * Returns { value, error } - error is set if ID is not a valid integer.
+ * This prevents "invalid input syntax for type integer: NaN" database errors
+ * when agents send string IDs like "rep_test_001" instead of numeric IDs.
+ */
+export interface ParseIntResult {
+  value: number | null;
+  error: string | null;
+}
+
+export function parseIntId(value: string | undefined | null, fieldName: string): ParseIntResult {
+  if (value === undefined || value === null || value.trim() === "") {
+    return { value: null, error: `${fieldName} is required` };
+  }
+  
+  const trimmed = value.trim();
+  const parsed = parseInt(trimmed, 10);
+  
+  if (!Number.isFinite(parsed)) {
+    return { 
+      value: null, 
+      error: `${fieldName} must be a numeric integer (received "${trimmed}"). Use actual database IDs, not string keys.` 
+    };
+  }
+  
+  // Check if the entire string is a valid integer (not just starts with digits)
+  if (String(parsed) !== trimmed && !/^-?\d+$/.test(trimmed)) {
+    return { 
+      value: null, 
+      error: `${fieldName} must be a numeric integer (received "${trimmed}"). Use actual database IDs, not string keys.` 
+    };
+  }
+  
+  return { value: parsed, error: null };
+}
+
+/**
+ * Parse optional integer ID - returns null if not provided, error if invalid format.
+ */
+export function parseOptionalIntId(value: string | undefined | null, fieldName: string): ParseIntResult {
+  if (value === undefined || value === null || value.trim() === "") {
+    return { value: null, error: null };
+  }
+  
+  return parseIntId(value, fieldName);
+}
+
 // =============================================================================
 // STORE ARTICLE SUMMARY DEFAULTS
 // =============================================================================

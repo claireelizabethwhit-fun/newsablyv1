@@ -896,6 +896,32 @@ function clampNumber(value, defaultVal, max) {
   const n = toFiniteNumberOrDefault(value, defaultVal);
   return Math.min(Math.max(n, 0), max);
 }
+function parseIntId(value, fieldName) {
+  if (value === void 0 || value === null || value.trim() === "") {
+    return { value: null, error: `${fieldName} is required` };
+  }
+  const trimmed = value.trim();
+  const parsed = parseInt(trimmed, 10);
+  if (!Number.isFinite(parsed)) {
+    return {
+      value: null,
+      error: `${fieldName} must be a numeric integer (received "${trimmed}"). Use actual database IDs, not string keys.`
+    };
+  }
+  if (String(parsed) !== trimmed && !/^-?\d+$/.test(trimmed)) {
+    return {
+      value: null,
+      error: `${fieldName} must be a numeric integer (received "${trimmed}"). Use actual database IDs, not string keys.`
+    };
+  }
+  return { value: parsed, error: null };
+}
+function parseOptionalIntId(value, fieldName) {
+  if (value === void 0 || value === null || value.trim() === "") {
+    return { value: null, error: null };
+  }
+  return parseIntId(value, fieldName);
+}
 function normalizeArticleForStorage(article) {
   const warnings = [];
   const { evidence_urls, warning: evidenceWarning } = normalizeEvidenceUrls(
@@ -1515,9 +1541,25 @@ async function storeArticleSummary(params) {
       evidence_urls: article.evidence_urls
     });
     warnings.push(...articleWarnings);
-    const reportId = parseInt(normalizedContext.report_id, 10);
-    const runId = parseInt(normalizedContext.run_id, 10);
-    const sourceRunId = normalizedContext.source_run_id ? parseInt(normalizedContext.source_run_id, 10) : null;
+    const reportIdResult = parseIntId(normalizedContext.report_id, "request_context.report_id");
+    const runIdResult = parseIntId(normalizedContext.run_id, "request_context.run_id");
+    const sourceRunIdResult = parseOptionalIntId(normalizedContext.source_run_id, "request_context.source_run_id");
+    if (reportIdResult.error) {
+      errors.push(reportIdResult.error);
+    }
+    if (runIdResult.error) {
+      errors.push(runIdResult.error);
+    }
+    if (sourceRunIdResult.error) {
+      errors.push(sourceRunIdResult.error);
+    }
+    if (errors.length > 0) {
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_id_format" });
+      return createResponse(400, { id: null }, warnings, errors, notes);
+    }
+    const reportId = reportIdResult.value;
+    const runId = runIdResult.value;
+    const sourceRunId = sourceRunIdResult.value;
     const result = await storage.storeArticleSummary({
       reportId,
       runId,
@@ -1566,10 +1608,26 @@ async function listArticleSummaries(params) {
       logToolCall("list_article_summaries", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
       return createResponse(400, { items: [] }, warnings, errors, notes);
     }
+    const reportIdResult = parseIntId(request_context.report_id, "request_context.report_id");
+    const runIdResult = parseIntId(request_context.run_id, "request_context.run_id");
+    const sourceRunIdResult = parseOptionalIntId(request_context?.source_run_id, "request_context.source_run_id");
+    if (reportIdResult.error) {
+      errors.push(reportIdResult.error);
+    }
+    if (runIdResult.error) {
+      errors.push(runIdResult.error);
+    }
+    if (sourceRunIdResult.error) {
+      errors.push(sourceRunIdResult.error);
+    }
+    if (errors.length > 0) {
+      logToolCall("list_article_summaries", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_id_format" });
+      return createResponse(400, { items: [] }, warnings, errors, notes);
+    }
     const limit = clampNumber(params.limit, 200, 500);
-    const reportId = parseInt(request_context.report_id, 10);
-    const runId = parseInt(request_context.run_id, 10);
-    const sourceRunId = request_context?.source_run_id ? parseInt(request_context.source_run_id, 10) : null;
+    const reportId = reportIdResult.value;
+    const runId = runIdResult.value;
+    const sourceRunId = sourceRunIdResult.value;
     const items = await storage.listArticleSummaries({
       reportId,
       runId,
