@@ -61,10 +61,19 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
 - **Safety Guardrails**:
   - `allowed_domains` - Validates URLs against allowed domain list, rejects off-domain URLs and redirects
   - `timeout_ms` - Request timeout with AbortController (default 10s)
-  - `max_items_in_window` - Caps returned feed items (default 50, max 100)
+  - `max_items_in_window` - Caps returned feed items (default 40, max 50)
   - `max_requests_per_tool_call` - Limits HTTP requests per call (default 5, max 10)
-  - `max_chars` - Truncates extracted article text (default 10000, max 50000)
+  - `max_chars` - Truncates extracted article text (default 5000, max 10000)
   - `max_candidates_per_type` - Caps discovered feeds/sitemaps per type (default 50, max 100)
+- **Boilerplate Stripping** (fetch_article):
+  - DOM-level removal: newsletter blocks, subscription forms, related/recommended content, promo sections
+  - Text-level filtering: regex patterns for subscribe prompts, share buttons, bylines, tags
+- **Bad URL Detection** (fetch_article):
+  - Rejects non-article paths: /tag/, /category/, /author/, /page/, /search/, /topics/, /archive/
+  - Rejects media files: .jpg, .pdf, .mp4, etc.
+- **URL Validation** (fetch_feed_items):
+  - Trims whitespace from URLs
+  - Validates URL format before processing
 - **Cost Management Constraints** (defined in DEFAULTS):
   - `MAX_DISCOVERED_URLS: 300` - Global cap for URL discovery
   - `MAX_ARTICLES_TO_FETCH: 25` - Maximum articles to fetch per run

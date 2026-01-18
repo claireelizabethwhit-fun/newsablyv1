@@ -628,12 +628,12 @@ import Parser from "rss-parser";
 var DEFAULTS = {
   TIMEOUT_MS: 1e4,
   MAX_ITEMS: 50,
-  MAX_ITEMS_IN_WINDOW: 50,
-  MAX_ITEMS_IN_WINDOW_HARD_MAX: 100,
+  MAX_ITEMS_IN_WINDOW: 40,
+  MAX_ITEMS_IN_WINDOW_HARD_MAX: 50,
   MAX_REQUESTS_PER_TOOL_CALL: 5,
   MAX_REQUESTS_HARD_MAX: 10,
-  MAX_CHARS: 1e4,
-  MAX_CHARS_HARD_MAX: 5e4,
+  MAX_CHARS: 5e3,
+  MAX_CHARS_HARD_MAX: 1e4,
   MAX_CANDIDATES_PER_TYPE: 50,
   MAX_CANDIDATES_PER_TYPE_HARD_MAX: 100,
   MAX_DISCOVERED_URLS: 300,
@@ -1029,8 +1029,15 @@ async function fetchFeedItems(params) {
         notes.push(`Collected max_items_in_window (${maxItemsInWindow}), stopping early`);
         break;
       }
-      const itemUrl = entry.link || entry.guid;
+      let itemUrl = entry.link || entry.guid;
       if (!itemUrl) {
+        rejected.invalid_url++;
+        continue;
+      }
+      itemUrl = itemUrl.trim();
+      try {
+        new URL(itemUrl);
+      } catch {
         rejected.invalid_url++;
         continue;
       }
@@ -1102,6 +1109,25 @@ async function fetchArticle(params) {
       logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "off_domain" });
       return createResponse(400, void 0, warnings, errors, notes);
     }
+    let urlPath;
+    try {
+      urlPath = new URL(url).pathname;
+    } catch {
+      errors.push("Invalid URL format");
+      logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_url" });
+      return createResponse(400, { extracted_ok: false }, warnings, errors, notes);
+    }
+    const badUrlPatterns = [
+      /^\/(tag|category|author|page|search|topics|archive)\//i,
+      // Non-article paths
+      /\.(jpg|jpeg|png|gif|pdf|mp3|mp4|webp|svg)$/i
+      // Media files
+    ];
+    if (badUrlPatterns.some((pattern) => pattern.test(urlPath))) {
+      errors.push("URL appears to be a non-article path");
+      logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "bad_url_pattern" });
+      return createResponse(400, { extracted_ok: false }, warnings, errors, notes);
+    }
     if (!requestCounter.canMakeRequest()) {
       errors.push("max_requests_per_tool_call exceeded");
       logToolCall("fetch_article", params, { status_code: 429, duration_ms: Date.now() - startTime, error_code: "rate_limited" });
@@ -1119,6 +1145,16 @@ async function fetchArticle(params) {
     }
     const $ = cheerio.load(result.text || "");
     $("script, style, nav, footer, header, aside, .advertisement, .ads, .social-share, .comments").remove();
+    $(`
+      [class*='newsletter'], [class*='subscribe'], [class*='subscription'],
+      [class*='signup'], [class*='sign-up'], [class*='email-capture'],
+      [class*='related'], [class*='recommended'], [class*='more-stories'],
+      [class*='trending'], [class*='popular'], [class*='also-read'],
+      [id*='newsletter'], [id*='subscribe'], [id*='related'],
+      .promo, .cta, .callout, .author-bio, .bio-card,
+      [data-component='newsletter'], [data-testid*='newsletter'],
+      form[action*='subscribe'], form[action*='newsletter']
+    `.replace(/\s+/g, " ")).remove();
     let title = null;
     const ogTitle = $('meta[property="og:title"]').attr("content");
     const htmlTitle = $("title").text();
@@ -1175,6 +1211,20 @@ async function fetchArticle(params) {
         }
       });
     }
+    const boilerplatePatterns = [
+      /^(subscribe|sign up|newsletter|get our|join our|follow us)/i,
+      /^(read more|related|also read|you may also|recommended)/i,
+      /^(share this|share on|tweet this|email this)/i,
+      /^(advertisement|sponsored|promoted)/i,
+      /^(comments|leave a comment|post a comment)/i,
+      /(subscribe now|sign up now|get the newsletter)/i,
+      /(your email address|enter your email)/i,
+      /^(tags:|topics:|categories:)/i,
+      /^(published|updated|written by|by\s+[A-Z])/i
+    ];
+    paragraphs = paragraphs.filter(
+      (p) => !boilerplatePatterns.some((pattern) => pattern.test(p))
+    );
     let extractedText = paragraphs.join("\n\n");
     const originalLength = extractedText.length;
     const truncated = originalLength > maxChars;

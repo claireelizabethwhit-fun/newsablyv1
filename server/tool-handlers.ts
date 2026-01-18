@@ -378,8 +378,19 @@ export async function fetchFeedItems(params: FetchFeedItemsParams): Promise<Tool
         break;
       }
 
-      const itemUrl = entry.link || entry.guid;
+      let itemUrl = entry.link || entry.guid;
       if (!itemUrl) {
+        rejected.invalid_url++;
+        continue;
+      }
+      
+      // Normalize URL: trim whitespace only (preserve trailing slash for URL identity)
+      itemUrl = itemUrl.trim();
+      
+      // Skip obviously invalid URLs
+      try {
+        new URL(itemUrl);
+      } catch {
         rejected.invalid_url++;
         continue;
       }
@@ -483,6 +494,26 @@ export async function fetchArticle(params: FetchArticleParams): Promise<ToolResp
       return createResponse(400, undefined, warnings, errors, notes);
     }
 
+    // Early detection of obviously bad URLs (non-article paths, media files)
+    let urlPath: string;
+    try {
+      urlPath = new URL(url).pathname;
+    } catch {
+      errors.push("Invalid URL format");
+      logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_url" });
+      return createResponse(400, { extracted_ok: false }, warnings, errors, notes);
+    }
+    
+    const badUrlPatterns = [
+      /^\/(tag|category|author|page|search|topics|archive)\//i,  // Non-article paths
+      /\.(jpg|jpeg|png|gif|pdf|mp3|mp4|webp|svg)$/i,  // Media files
+    ];
+    if (badUrlPatterns.some(pattern => pattern.test(urlPath))) {
+      errors.push("URL appears to be a non-article path");
+      logToolCall("fetch_article", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "bad_url_pattern" });
+      return createResponse(400, { extracted_ok: false }, warnings, errors, notes);
+    }
+
     if (!requestCounter.canMakeRequest()) {
       errors.push("max_requests_per_tool_call exceeded");
       logToolCall("fetch_article", params, { status_code: 429, duration_ms: Date.now() - startTime, error_code: "rate_limited" });
@@ -503,7 +534,20 @@ export async function fetchArticle(params: FetchArticleParams): Promise<ToolResp
 
     const $ = cheerio.load(result.text || "");
 
+    // Remove common non-content elements
     $("script, style, nav, footer, header, aside, .advertisement, .ads, .social-share, .comments").remove();
+    
+    // Remove newsletter/subscription blocks and related content (boilerplate stripping)
+    $(`
+      [class*='newsletter'], [class*='subscribe'], [class*='subscription'],
+      [class*='signup'], [class*='sign-up'], [class*='email-capture'],
+      [class*='related'], [class*='recommended'], [class*='more-stories'],
+      [class*='trending'], [class*='popular'], [class*='also-read'],
+      [id*='newsletter'], [id*='subscribe'], [id*='related'],
+      .promo, .cta, .callout, .author-bio, .bio-card,
+      [data-component='newsletter'], [data-testid*='newsletter'],
+      form[action*='subscribe'], form[action*='newsletter']
+    `.replace(/\s+/g, ' ')).remove();
 
     let title: string | null = null;
     const ogTitle = $('meta[property="og:title"]').attr("content");
@@ -570,6 +614,22 @@ export async function fetchArticle(params: FetchArticleParams): Promise<ToolResp
         }
       });
     }
+
+    // Filter out paragraphs that are likely boilerplate text
+    const boilerplatePatterns = [
+      /^(subscribe|sign up|newsletter|get our|join our|follow us)/i,
+      /^(read more|related|also read|you may also|recommended)/i,
+      /^(share this|share on|tweet this|email this)/i,
+      /^(advertisement|sponsored|promoted)/i,
+      /^(comments|leave a comment|post a comment)/i,
+      /(subscribe now|sign up now|get the newsletter)/i,
+      /(your email address|enter your email)/i,
+      /^(tags:|topics:|categories:)/i,
+      /^(published|updated|written by|by\s+[A-Z])/i,
+    ];
+    paragraphs = paragraphs.filter(p => 
+      !boilerplatePatterns.some(pattern => pattern.test(p))
+    );
 
     let extractedText = paragraphs.join("\n\n");
     const originalLength = extractedText.length;
