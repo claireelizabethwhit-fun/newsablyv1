@@ -631,6 +631,23 @@ export async function fetchArticle(params: FetchArticleParams): Promise<ToolResp
       !boilerplatePatterns.some(pattern => pattern.test(p))
     );
 
+    // Remove trailing short headline blocks (related links detection)
+    // If we see 3+ consecutive short paragraphs (<80 chars) at the end, they're likely related links
+    const SHORT_LINE_THRESHOLD = 80;
+    const MIN_CONSECUTIVE_SHORT = 3;
+    let trailingShortCount = 0;
+    for (let i = paragraphs.length - 1; i >= 0; i--) {
+      if (paragraphs[i].length < SHORT_LINE_THRESHOLD) {
+        trailingShortCount++;
+      } else {
+        break;
+      }
+    }
+    if (trailingShortCount >= MIN_CONSECUTIVE_SHORT) {
+      paragraphs = paragraphs.slice(0, paragraphs.length - trailingShortCount);
+      notes.push(`Removed ${trailingShortCount} trailing short lines (likely related links)`);
+    }
+
     let extractedText = paragraphs.join("\n\n");
     const originalLength = extractedText.length;
     const truncated = originalLength > maxChars;
