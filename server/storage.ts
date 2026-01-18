@@ -346,7 +346,7 @@ export class DatabaseStorage implements IStorage {
     selectionReason: string | null;
     evidenceUrls: string[];
   }): Promise<{ id: number; isDuplicate: boolean }> {
-    if (data.sourceRunId) {
+    if (data.sourceRunId != null) {
       const existing = await db.select()
         .from(articleSummaries)
         .where(and(
@@ -387,13 +387,13 @@ export class DatabaseStorage implements IStorage {
   }): Promise<ArticleSummary[]> {
     const conditions = [];
 
-    if (filters.reportId) {
+    if (filters.reportId != null) {
       conditions.push(eq(articleSummaries.reportId, filters.reportId));
     }
-    if (filters.runId) {
+    if (filters.runId != null) {
       conditions.push(eq(articleSummaries.runId, filters.runId));
     }
-    if (filters.sourceRunId) {
+    if (filters.sourceRunId != null) {
       conditions.push(eq(articleSummaries.sourceRunId, filters.sourceRunId));
     }
 

@@ -459,7 +459,7 @@ var DatabaseStorage = class {
     return summaries.length;
   }
   async storeArticleSummary(data) {
-    if (data.sourceRunId) {
+    if (data.sourceRunId != null) {
       const existing = await db.select().from(articleSummaries).where(and(
         eq(articleSummaries.sourceRunId, data.sourceRunId),
         eq(articleSummaries.url, data.url)
@@ -487,13 +487,13 @@ var DatabaseStorage = class {
   }
   async listArticleSummaries(filters) {
     const conditions = [];
-    if (filters.reportId) {
+    if (filters.reportId != null) {
       conditions.push(eq(articleSummaries.reportId, filters.reportId));
     }
-    if (filters.runId) {
+    if (filters.runId != null) {
       conditions.push(eq(articleSummaries.runId, filters.runId));
     }
-    if (filters.sourceRunId) {
+    if (filters.sourceRunId != null) {
       conditions.push(eq(articleSummaries.sourceRunId, filters.sourceRunId));
     }
     if (conditions.length === 0) {
