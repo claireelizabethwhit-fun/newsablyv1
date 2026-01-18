@@ -762,6 +762,170 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+// server/contracts/tool-schemas.ts
+import { z } from "zod";
+var schemaVersionSchema = z.literal("v1").optional().describe(
+  "Schema version (optional, server defaults to 'v1')"
+);
+var requestContextSchema = z.object({
+  request_id: z.string().optional().describe("Request ID for tracing (optional, server generates UUID if missing)"),
+  report_id: z.string().describe("Report ID (required)"),
+  run_id: z.string().describe("Run ID (required)"),
+  source_run_id: z.string().optional().describe("Source run ID (optional)")
+}).describe("Context for the request");
+var allowedDomainsSchema = z.array(z.string()).min(1).describe(
+  "List of allowed domains for URL validation (required, at least one)"
+);
+var timeWindowSchema = z.object({
+  start_date: z.string().describe("Start date in YYYY-MM-DD format (inclusive)"),
+  end_date: z.string().describe("End date in YYYY-MM-DD format (inclusive)")
+}).optional().describe("Time window for filtering items (optional, defaults to last 7 days)");
+var discoverSourceEndpointsInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  homepage_url: z.string().describe("Homepage URL to discover feeds from (required)"),
+  allowed_domains: allowedDomainsSchema,
+  timeout_ms: z.number().optional().describe("Request timeout in ms (optional, default: 10000, max: 30000)"),
+  max_requests_per_tool_call: z.number().optional().describe("Max HTTP requests per call (optional, default: 5, max: 10)"),
+  max_candidates_per_type: z.number().optional().describe("Max candidates per type (optional, default: 50, max: 100)")
+});
+var fetchFeedItemsInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  feed_url: z.string().describe("The RSS/Atom feed URL to fetch (required)"),
+  allowed_domains: allowedDomainsSchema,
+  time_window: timeWindowSchema,
+  max_items: z.number().optional().describe("Max total items to inspect (optional, default: 200, max: 500)"),
+  max_items_in_window: z.number().optional().describe("Max items to return within time window (optional, default: 40, max: 50)"),
+  timeout_ms: z.number().optional().describe("Request timeout in ms (optional, default: 10000)"),
+  max_requests_per_tool_call: z.number().optional().describe("Max HTTP requests per call (optional, default: 5, max: 10)")
+});
+var fetchArticleInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  url: z.string().describe("The article URL to fetch (required)"),
+  allowed_domains: allowedDomainsSchema,
+  max_chars: z.number().optional().describe("Max characters to extract (optional, default: 5000, max: 10000)"),
+  timeout_ms: z.number().optional().describe("Request timeout in ms (optional, default: 10000)"),
+  max_requests_per_tool_call: z.number().optional().describe("Max HTTP requests per call (optional, default: 1, max: 10)")
+});
+var storeArticleSummaryInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  request_context: z.object({
+    request_id: z.string().optional().describe("Request ID for tracing (optional, server generates UUID)"),
+    report_id: z.string().describe("Report ID (required)"),
+    run_id: z.string().describe("Run ID (required)"),
+    source_run_id: z.string().optional().describe("Source run ID (optional)")
+  }).describe("Context for the request"),
+  source: z.object({
+    name: z.string().describe("Source name (required, e.g., TechCrunch)")
+  }).describe("Source information"),
+  article: z.object({
+    url: z.string().describe("Article URL (required)"),
+    title: z.string().describe("Article title (required)"),
+    published_at: z.string().optional().describe("Published date YYYY-MM-DD (optional, server defaults to null)"),
+    topics: z.array(z.string()).max(6).optional().describe("Topics/tags (optional, default: [], max: 6)"),
+    relevance_score: z.number().min(0).max(1).optional().describe("Relevance score 0-1 (optional, default: 0)"),
+    selection_reason: z.string().optional().describe("Why this article was selected (optional, default: '')"),
+    summary: z.string().describe("Article summary (required)"),
+    evidence_urls: z.array(z.string()).max(1).optional().describe("Evidence URLs (optional, server auto-fills with [article.url])")
+  }).describe("Article data to store")
+});
+var listArticleSummariesInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  request_context: z.object({
+    report_id: z.string().describe("Report ID (required)"),
+    run_id: z.string().describe("Run ID (required)"),
+    source_run_id: z.string().optional().describe("Filter to specific source run (optional)")
+  }).describe("Context for the query"),
+  limit: z.number().min(1).max(500).optional().describe("Max items to return (optional, default: 200, max: 500)")
+});
+var toolResponseSchema = z.object({
+  schema_version: z.literal("v1"),
+  status_code: z.number(),
+  warnings: z.array(z.string()),
+  errors: z.array(z.string()),
+  notes: z.array(z.string()),
+  data: z.unknown()
+});
+
+// server/contracts/defaults.ts
+import { randomUUID } from "crypto";
+function ensureRequestId(requestId) {
+  return requestId || randomUUID();
+}
+function normalizeDate2(dateStr) {
+  if (!dateStr || dateStr.trim() === "") {
+    return null;
+  }
+  return dateStr.trim();
+}
+function normalizeEvidenceUrls(evidenceUrls, articleUrl) {
+  const canonical = [articleUrl];
+  if (!evidenceUrls || evidenceUrls.length === 0) {
+    return { evidence_urls: canonical, warning: null };
+  }
+  if (evidenceUrls.length !== 1) {
+    return {
+      evidence_urls: canonical,
+      warning: `evidence_urls had ${evidenceUrls.length} items, expected 1; overwritten to [article.url]`
+    };
+  }
+  const providedUrl = evidenceUrls[0];
+  try {
+    new URL(providedUrl);
+  } catch {
+    return {
+      evidence_urls: canonical,
+      warning: `evidence_urls[0] was invalid URL; overwritten to [article.url]`
+    };
+  }
+  if (providedUrl !== articleUrl) {
+    return {
+      evidence_urls: canonical,
+      warning: `evidence_overridden: evidence_urls[0] differed from article.url; set to [article.url]`
+    };
+  }
+  return { evidence_urls: evidenceUrls, warning: null };
+}
+function clampNumber(value, defaultVal, max) {
+  if (value === void 0) {
+    return defaultVal;
+  }
+  return Math.min(Math.max(value, 0), max);
+}
+function normalizeArticleForStorage(article) {
+  const warnings = [];
+  const { evidence_urls, warning: evidenceWarning } = normalizeEvidenceUrls(
+    article.evidence_urls,
+    article.url
+  );
+  if (evidenceWarning) {
+    warnings.push(evidenceWarning);
+  }
+  let topics = article.topics || [];
+  if (topics.length > 6) {
+    warnings.push(`Trimmed topics from ${topics.length} to 6`);
+    topics = topics.slice(0, 6);
+  }
+  const normalized = {
+    url: article.url,
+    title: article.title,
+    summary: article.summary,
+    published_at: normalizeDate2(article.published_at),
+    topics,
+    relevance_score: article.relevance_score ?? 0,
+    selection_reason: article.selection_reason ?? "",
+    evidence_urls
+  };
+  return { article: normalized, warnings };
+}
+function normalizeRequestContext(context) {
+  return {
+    request_id: ensureRequestId(context.request_id),
+    report_id: context.report_id,
+    run_id: context.run_id,
+    source_run_id: context.source_run_id || null
+  };
+}
+
 // server/tool-handlers.ts
 var rssParser = new Parser({
   timeout: DEFAULTS.TIMEOUT_MS,
@@ -1295,20 +1459,11 @@ async function storeArticleSummary(params) {
   const notes = [];
   try {
     const { request_context, source, article } = params;
-    if (params.schema_version !== "v1") {
-      errors.push("schema_version must be 'v1'");
-    }
     if (!request_context?.report_id) {
       errors.push("request_context.report_id is required");
     }
     if (!request_context?.run_id) {
       errors.push("request_context.run_id is required");
-    }
-    if (!request_context?.source_run_id) {
-      errors.push("request_context.source_run_id is required");
-    }
-    if (!request_context?.request_id) {
-      errors.push("request_context.request_id is required");
     }
     if (!source?.name) {
       errors.push("source.name is required");
@@ -1319,23 +1474,8 @@ async function storeArticleSummary(params) {
     if (!article?.title) {
       errors.push("article.title is required");
     }
-    if (!article?.published_at) {
-      errors.push("article.published_at is required");
-    }
-    if (!article?.topics || !Array.isArray(article.topics) || article.topics.length === 0) {
-      errors.push("article.topics is required (non-empty array)");
-    }
-    if (typeof article?.relevance_score !== "number") {
-      errors.push("article.relevance_score is required (number 0-1)");
-    }
-    if (!article?.selection_reason) {
-      errors.push("article.selection_reason is required");
-    }
     if (!article?.summary) {
       errors.push("article.summary is required");
-    }
-    if (!article?.evidence_urls || !Array.isArray(article.evidence_urls) || article.evidence_urls.length === 0) {
-      errors.push("article.evidence_urls is required (non-empty array with 1 URL)");
     }
     if (errors.length > 0) {
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
@@ -1348,36 +1488,45 @@ async function storeArticleSummary(params) {
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_url" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
-    if (article.relevance_score < 0 || article.relevance_score > 1) {
+    if (article.relevance_score !== void 0 && (article.relevance_score < 0 || article.relevance_score > 1)) {
       errors.push("article.relevance_score must be between 0 and 1");
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_relevance_score" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
-    const topics = article.topics.slice(0, 6);
-    if (article.topics.length > 6) {
-      warnings.push(`Trimmed topics from ${article.topics.length} to 6`);
-    }
-    const evidenceUrls = article.evidence_urls.slice(0, 1);
-    if (article.evidence_urls.length > 1) {
-      warnings.push(`Trimmed evidence_urls from ${article.evidence_urls.length} to 1`);
-    }
-    const reportId = parseInt(request_context.report_id, 10);
-    const runId = parseInt(request_context.run_id, 10);
-    const sourceRunId = parseInt(request_context.source_run_id, 10);
+    const normalizedContext = normalizeRequestContext({
+      request_id: request_context.request_id,
+      report_id: request_context.report_id,
+      run_id: request_context.run_id,
+      source_run_id: request_context.source_run_id
+    });
+    const { article: normalizedArticle, warnings: articleWarnings } = normalizeArticleForStorage({
+      url: article.url,
+      title: article.title,
+      summary: article.summary,
+      published_at: article.published_at,
+      topics: article.topics,
+      relevance_score: article.relevance_score,
+      selection_reason: article.selection_reason,
+      evidence_urls: article.evidence_urls
+    });
+    warnings.push(...articleWarnings);
+    const reportId = parseInt(normalizedContext.report_id, 10);
+    const runId = parseInt(normalizedContext.run_id, 10);
+    const sourceRunId = normalizedContext.source_run_id ? parseInt(normalizedContext.source_run_id, 10) : null;
     const result = await storage.storeArticleSummary({
       reportId,
       runId,
       sourceRunId,
-      requestId: request_context.request_id,
+      requestId: normalizedContext.request_id,
       sourceName: source.name,
-      url: article.url,
-      title: article.title,
-      summary: article.summary,
-      publishedAt: article.published_at,
-      topics,
-      relevanceScore: article.relevance_score,
-      selectionReason: article.selection_reason,
-      evidenceUrls
+      url: normalizedArticle.url,
+      title: normalizedArticle.title,
+      summary: normalizedArticle.summary,
+      publishedAt: normalizedArticle.published_at || "",
+      topics: normalizedArticle.topics,
+      relevanceScore: normalizedArticle.relevance_score,
+      selectionReason: normalizedArticle.selection_reason,
+      evidenceUrls: normalizedArticle.evidence_urls
     });
     notes.push(`Stored article summary with ID ${result.id}`);
     logToolCall("store_article_summary", params, {
@@ -1402,9 +1551,6 @@ async function listArticleSummaries(params) {
   const notes = [];
   try {
     const { request_context } = params;
-    if (params.schema_version !== "v1") {
-      errors.push("schema_version must be 'v1'");
-    }
     if (!request_context?.report_id) {
       errors.push("request_context.report_id is required");
     }
@@ -1415,7 +1561,7 @@ async function listArticleSummaries(params) {
       logToolCall("list_article_summaries", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
       return createResponse(400, { items: [] }, warnings, errors, notes);
     }
-    const limit = Math.min(Math.max(params.limit || 200, 1), 200);
+    const limit = clampNumber(params.limit, 200, 500);
     const reportId = parseInt(request_context.report_id, 10);
     const runId = parseInt(request_context.run_id, 10);
     const sourceRunId = request_context?.source_run_id ? parseInt(request_context.source_run_id, 10) : null;
@@ -1741,11 +1887,7 @@ async function sendPasswordResetEmail(toEmail, resetToken, baseUrl) {
 // server/mcp-server.ts
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
-import { z } from "zod";
-var timeWindowSchema = z.object({
-  start_date: z.string().describe("Start date in YYYY-MM-DD format (inclusive)"),
-  end_date: z.string().describe("End date in YYYY-MM-DD format (inclusive)")
-}).optional().describe("Time window for filtering items. Defaults to last 7 days.");
+import { z as z2 } from "zod";
 function createMcpServer() {
   const server = new McpServer({
     name: "newsably-tools",
@@ -1754,13 +1896,7 @@ function createMcpServer() {
   server.tool(
     "discover_source_endpoints",
     "Discover available news source endpoints (RSS feeds, sitemaps) from a homepage URL. Returns structured robots_txt and homepage_discovery objects.",
-    {
-      homepage_url: z.string().describe("Homepage URL to discover feeds from (required, e.g., https://techcrunch.com)"),
-      allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one, e.g., ['techcrunch.com', 'www.techcrunch.com'])"),
-      timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000, max: 30000)"),
-      max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 5, max: 10)"),
-      max_candidates_per_type: z.number().optional().describe("Maximum candidates to return per type (feeds, sitemaps). Default: 50, max: 100")
-    },
+    discoverSourceEndpointsInputSchema.shape,
     async (params) => {
       console.log("[MCP] Tool invoked: discover_source_endpoints");
       const result = await toolHandlers.discover_source_endpoints(params);
@@ -1772,16 +1908,8 @@ function createMcpServer() {
   );
   server.tool(
     "fetch_feed_items",
-    "Fetch and parse items from an RSS or Atom feed URL, filtered by time window.",
-    {
-      feed_url: z.string().describe("The RSS/Atom feed URL to fetch (required)"),
-      allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one)"),
-      time_window: timeWindowSchema,
-      max_items: z.number().optional().describe("Maximum total items to inspect (default: 200, max: 500)"),
-      max_items_in_window: z.number().optional().describe("Maximum items to return within time window (default: 40, max: 50)"),
-      timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
-      max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 5, max: 10)")
-    },
+    "Fetch and parse items from an RSS or Atom feed URL, filtered by time window (defaults to last 7 days).",
+    fetchFeedItemsInputSchema.shape,
     async (params) => {
       console.log("[MCP] Tool invoked: fetch_feed_items");
       const result = await toolHandlers.fetch_feed_items(params);
@@ -1795,8 +1923,8 @@ function createMcpServer() {
     "fetch_sitemap_urls",
     "Fetch URLs from a sitemap XML file. (Phase 2 - Not yet implemented)",
     {
-      sitemap_url: z.string().optional().describe("The sitemap URL to fetch"),
-      limit: z.number().optional().describe("Maximum number of URLs to return")
+      sitemap_url: z2.string().optional().describe("The sitemap URL to fetch"),
+      limit: z2.number().optional().describe("Maximum number of URLs to return")
     },
     async (params) => {
       console.log("[MCP] Tool invoked: fetch_sitemap_urls");
@@ -1811,8 +1939,8 @@ function createMcpServer() {
     "discover_homepage_articles",
     "Discover article links from a news site homepage. (Phase 2 - Not yet implemented)",
     {
-      homepage_url: z.string().optional().describe("The homepage URL to scrape"),
-      selectors: z.string().optional().describe("CSS selectors to find article links")
+      homepage_url: z2.string().optional().describe("The homepage URL to scrape"),
+      selectors: z2.string().optional().describe("CSS selectors to find article links")
     },
     async (params) => {
       console.log("[MCP] Tool invoked: discover_homepage_articles");
@@ -1826,13 +1954,7 @@ function createMcpServer() {
   server.tool(
     "fetch_article",
     "Fetch and extract content from a single article URL. Extracts title, published date, and main text.",
-    {
-      url: z.string().describe("The article URL to fetch (required)"),
-      allowed_domains: z.array(z.string()).min(1).describe("List of allowed domains for URL validation (required, at least one)"),
-      max_chars: z.number().optional().describe("Maximum characters to extract (default: 5000, max: 10000)"),
-      timeout_ms: z.number().optional().describe("Request timeout in milliseconds (default: 10000)"),
-      max_requests_per_tool_call: z.number().optional().describe("Maximum HTTP requests per call (default: 1, max: 10)")
-    },
+    fetchArticleInputSchema.shape,
     async (params) => {
       console.log("[MCP] Tool invoked: fetch_article");
       const result = await toolHandlers.fetch_article(params);
@@ -1846,7 +1968,7 @@ function createMcpServer() {
     "fetch_articles_batch",
     "Fetch and extract content from multiple article URLs in batch. (Phase 2 - Not yet implemented)",
     {
-      urls: z.array(z.string()).optional().describe("Array of article URLs to fetch")
+      urls: z2.array(z2.string()).optional().describe("Array of article URLs to fetch")
     },
     async (params) => {
       console.log("[MCP] Tool invoked: fetch_articles_batch");
@@ -1859,28 +1981,8 @@ function createMcpServer() {
   );
   server.tool(
     "store_article_summary",
-    "Store ONE article summary into the database for a given report/run/source_run. Returns the stored article ID.",
-    {
-      request_context: z.object({
-        request_id: z.string().optional().describe("Request ID for tracing"),
-        report_id: z.string().describe("Report ID (required)"),
-        run_id: z.string().describe("Run ID (required)"),
-        source_run_id: z.string().optional().describe("Source run ID")
-      }).describe("Context for the request"),
-      source: z.object({
-        name: z.string().describe("Source name (e.g., TechCrunch)")
-      }).describe("Source information"),
-      article: z.object({
-        url: z.string().describe("Article URL (required)"),
-        title: z.string().describe("Article title (required)"),
-        published_at: z.string().optional().describe("Published date in YYYY-MM-DD format or empty string"),
-        topics: z.array(z.string()).max(6).optional().describe("Topics/tags (max 6)"),
-        relevance_score: z.number().min(0).max(1).optional().describe("Relevance score 0-1"),
-        selection_reason: z.string().optional().describe("Why this article was selected"),
-        summary: z.string().describe("Article summary (required)"),
-        evidence_urls: z.array(z.string()).max(1).optional().describe("Evidence URLs (exactly 1 element)")
-      }).describe("Article data to store")
-    },
+    "Store ONE article summary into the database. Server auto-fills optional fields (schema_version, request_id, evidence_urls, etc). Returns the stored article ID.",
+    storeArticleSummaryInputSchema.shape,
     async (params) => {
       console.log("[MCP] Tool invoked: store_article_summary");
       const result = await toolHandlers.store_article_summary(params);
@@ -1893,14 +1995,7 @@ function createMcpServer() {
   server.tool(
     "list_article_summaries",
     "List stored article summaries for a given report/run. Returns summaries ordered by relevance_score desc then created_at desc.",
-    {
-      request_context: z.object({
-        report_id: z.string().describe("Report ID (required)"),
-        run_id: z.string().describe("Run ID (required)"),
-        source_run_id: z.string().optional().describe("Filter to specific source run")
-      }).describe("Context for the query"),
-      limit: z.number().min(1).max(500).optional().describe("Maximum items to return (default: 200, max: 500)")
-    },
+    listArticleSummariesInputSchema.shape,
     async (params) => {
       console.log("[MCP] Tool invoked: list_article_summaries");
       const result = await toolHandlers.list_article_summaries(params);

@@ -5,7 +5,7 @@ import {
   DEFAULTS,
   safeFetch,
   isDomainAllowed,
-  normalizeDate as normalizeDateUtil,
+  normalizeDate,
   isDateInWindow,
   getDefaultTimeWindow,
   RequestCounter,
@@ -14,9 +14,6 @@ import {
   extractDomain,
 } from "./tool-utils";
 import {
-  ensureSchemaVersion,
-  ensureRequestId,
-  normalizeDate,
   normalizeArticleForStorage,
   normalizeRequestContext,
   clampNumber,
