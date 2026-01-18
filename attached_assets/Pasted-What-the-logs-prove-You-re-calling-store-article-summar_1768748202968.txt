@@ -1,0 +1,108 @@
+What the logs prove
+
+You’re calling store_article_summary with only:
+
+request_context.report_id = "rep_test_001"
+
+request_context.run_id = "run_test_001"
+
+request_context.request_id = "req_test_techcrunch_001"
+
+request_context.source_run_id = "src_run_techcrunch_001"
+
+article.url/title/summary
+
+No numbers. No relevance_score. No topics. No published_at.
+
+Yet Postgres returns:
+
+invalid input syntax for type integer: "NaN"
+
+That can only happen if your server is generating NaN internally (typically via Number(...), parseInt(...), arithmetic, etc.) and then trying to insert/update an INTEGER column with that NaN.
+
+The most likely root cause (and why)
+
+It’s almost certainly this pattern in your handler:
+
+Your DB schema expects integer foreign keys like report_id, run_id, maybe source_run_id
+
+But your agent sends string IDs like "rep_test_001"
+
+Somewhere you do something like:
+
+const reportId = Number(request_context.report_id) // -> NaN
+// or parseInt("rep_test_001") -> NaN
+
+
+Then you insert reportId into an INTEGER column → Postgres throws exactly what you see.
+
+This matches your situation perfectly because:
+
+The error happens for every article, consistently.
+
+The request uses "rep_test_001" / "run_test_001" which are not numeric.
+
+Even if summary_word_count etc. were computed, those would not reliably become NaN across all requests unless summary was missing (it isn’t).
+
+So: your report_id/run_id identifiers are being treated as integers in the DB layer (or in code that maps them), but you’re using string IDs in Agent Builder.
+
+Fix options (pick one and make it consistent everywhere)
+Option A (recommended): IDs are strings everywhere
+
+Make DB columns TEXT/UUID, don’t parse them.
+
+Treat report_id, run_id, request_id, source_run_id as opaque strings
+
+Store them as TEXT (or UUID if you actually use UUIDs)
+
+What to change
+
+In store_article_summary handler: remove Number() / parseInt() on these IDs.
+
+In DB: migrate columns to TEXT (or create parallel report_key, etc.).
+
+This aligns with your “minimal required + defaults” plan and avoids these failures permanently.
+
+Option B: IDs are integers everywhere
+
+If you truly want DB FK integers:
+
+Agent must send integer report_id/run_id (e.g. 123)
+
+Your “rep_test_001” style IDs must be mapped to those ints before calling store_article_summary
+
+This is harder and more brittle with Agent Builder, so I wouldn’t choose it right now.
+
+Concrete next step to confirm in 2 minutes
+
+In store_article_summary right before the DB insert, log the exact values/types you are writing:
+
+typeof request_context.report_id, value
+
+typeof request_context.run_id, value
+
+any computed numeric fields (word_count, reading_time, etc.)
+
+and especially any variables you pass into integer columns
+
+If you see any Number(...) / parseInt(...) producing NaN, you’ve found it.
+
+Quick server-side hardening (do this even after the fix)
+
+Add a guard so NaN can never reach Postgres:
+
+function toIntOrNull(v: any) {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? Math.trunc(n) : null;
+}
+
+
+Then if a column is integer:
+
+either write null (if allowed), or
+
+throw a controlled 400 with a helpful error message before DB.
+
+One extra thing I spotted (not the current failure, but still important)
+
+Your earlier output had "robots_txt_checked","homepage_checked" with no boolean values — in these logs it’s fixed (false / true). Keep that.
