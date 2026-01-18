@@ -1,0 +1,239 @@
+{
+  "title": "NewsablySourceScrapeOutputV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "request_context",
+    "source",
+    "source_coverage",
+    "discovery",
+    "stored_article_ids",
+    "sources_used",
+    "warnings",
+    "errors"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": ["v1"]
+    },
+    "request_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "report_id",
+        "run_id",
+        "source_run_id"
+      ],
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "report_id": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "run_id": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "source_run_id": {
+          "type": "string",
+          "maxLength": 120
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        }
+      }
+    },
+    "source_coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "fetch_method",
+        "articles_found",
+        "articles_fetched",
+        "articles_summarized",
+        "min_date",
+        "max_date",
+        "notes",
+        "error_code",
+        "error_message"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["ok", "partial", "failed", "timeout"]
+        },
+        "fetch_method": {
+          "type": "string",
+          "enum": ["rss", "sitemap", "homepage", "none"]
+        },
+        "articles_found": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000
+        },
+        "articles_fetched": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "articles_summarized": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "min_date": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "max_date": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "error_code": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "error_message": {
+          "type": "string",
+          "maxLength": 220
+        }
+      }
+    },
+    "discovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "strategy_used",
+        "rss_urls_found",
+        "sitemap_urls_found",
+        "robots_txt_checked",
+        "homepage_checked",
+        "notes"
+      ],
+      "properties": {
+        "strategy_used": {
+          "type": "string",
+          "enum": ["rss", "sitemap", "homepage", "none"]
+        },
+        "rss_urls_found": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "sitemap_urls_found": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "robots_txt_checked": {
+          "type": "boolean"
+        },
+        "homepage_checked": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "maxLength": 160
+          }
+        }
+      }
+    },
+    "stored_article_ids": {
+      "type": "array",
+      "maxItems": 25,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      }
+    },
+    "sources_used": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "string",
+        "maxLength": 500
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message", "url"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 220
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message", "url"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 220
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      }
+    }
+  }
+}
