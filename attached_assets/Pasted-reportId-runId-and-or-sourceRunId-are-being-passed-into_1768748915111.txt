@@ -1,0 +1,99 @@
+reportId, runId, and/or sourceRunId are being passed into an INTEGER DB column as NaN.
+
+Even though Drizzle does “no transformations”, Postgres will still reject an integer column when it receives NaN, producing exactly:
+
+invalid input syntax for type integer: "NaN"
+
+So the bug is upstream in the tool handler: it’s converting string IDs like "rep_test_001" / "run_test_001" into numbers, producing NaN, and then passing that through into this storeArticleSummary() call.
+
+NaN is still a JavaScript number, so it fits your number | null types — and silently reaches the DB.
+
+Why it’s happening in your setup
+
+Your agent builder test inputs use string IDs:
+
+report_id: "rep_test_001"
+
+run_id: "run_test_001"
+
+source_run_id: "src_run_techcrunch_001"
+
+But your storage API expects:
+
+reportId: number | null
+
+runId: number | null
+
+sourceRunId: number | null
+
+So something like this exists in the handler (explicitly or implicitly):
+
+const reportId = Number(request_context.report_id); // NaN for "rep_test_001"
+
+
+Then Drizzle inserts NaN into an integer column → Postgres error.
+
+The fix (choose one approach and standardize)
+Option A (recommended): Make IDs strings everywhere (best for Agent Builder)
+
+This is what you actually want if you’re using "rep_test_001" style IDs.
+
+Changes to make
+
+DB schema: change reportId, runId, sourceRunId columns to TEXT (or UUID if you really use UUIDs).
+
+Drizzle schema: update those columns to text() / uuid().
+
+Types: update storage method signature to:
+
+reportId: string | null;
+runId: string | null;
+sourceRunId: string | null;
+
+
+Handler: stop doing Number() conversions.
+
+✅ This will eliminate the NaN class of failure permanently.
+
+Option B: Keep DB columns as integers (harder with Agent Builder)
+
+If you truly want integer foreign keys:
+
+Agent must send report_id, run_id, source_run_id as actual integers (e.g. 123)
+
+Or the handler must map "rep_test_001" → a real numeric reportId (lookup/create).
+
+This is more work and increases failure risk.
+
+Immediate hotfix (do this even if you pick Option A)
+
+In the handler, never allow NaN to pass through:
+
+function toIntOrNull(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? Math.trunc(n) : null;
+}
+
+
+Then:
+
+const reportId = toIntOrNull(input.request_context.report_id);
+const runId = toIntOrNull(input.request_context.run_id);
+const sourceRunId = toIntOrNull(input.request_context.source_run_id);
+
+
+And if these are truly required in your DB model, throw a clear 400 instead of a 500:
+
+if (reportId === null) throw new Error("report_id must be an integer");
+
+One more bug in your storage logic (not today’s error, but worth fixing)
+
+You have:
+
+if (data.sourceRunId) { ... }
+
+
+If sourceRunId can ever be 0, you skip the duplicate check. Safer:
+
+if (data.sourceRunId != null) { ... }
