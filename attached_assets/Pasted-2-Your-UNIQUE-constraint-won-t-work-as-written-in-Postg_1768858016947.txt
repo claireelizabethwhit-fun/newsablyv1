@@ -1,0 +1,84 @@
+2) Your UNIQUE constraint won’t work as written in Postgres
+You wrote:
+UNIQUE (user_id, trigger_type, scheduled_for::date)
+
+Postgres does not allow expressions inside a UNIQUE (...) constraint like that. You need a unique index on an expression.
+Proposal
+Replace with:
+
+
+CREATE UNIQUE INDEX source_scrolling_jobs_dedupe
+ON source_scrolling_jobs (user_id, trigger_type, (scheduled_for::date));
+
+Reasoning
+Without this, your ON CONFLICT DO NOTHING won’t behave the way you expect because there’s no matching unique constraint/index.
+
+
+3) Add a “stuck job” reaper (very common production failure mode)
+Right now, if a worker crashes mid-run, the job can stay running forever.
+Proposal
+Add heartbeat_at or just use locked_at + a timeout.
+
+
+Create a cleanup step (in the worker loop or a scheduled task) that:
+
+
+finds jobs status='running' where locked_at < now() - interval 'X minutes'
+
+
+sets them back to queued, clears lock, increments attempts, sets next_retry_at
+
+
+Reasoning
+This is the #1 operational issue for background workers and you’ll hit it eventually.
+
+
+4) Concurrency: don’t Promise.all everything globally
+You’re doing 5 calls per job in parallel, and potentially multiple jobs per worker tick. That can explode into rate limits quickly.
+Proposal
+Keep “5 sources per job” but cap concurrency with a limiter (e.g., max 5–10 OpenAI calls in-flight per worker).
+
+
+Optionally: process jobs sequentially within a worker, but parallelize sources with a limit.
+
+
+Reasoning
+Agent Builder runs can be slower and more variable than pure model calls.
+
+
+Controlled concurrency gives predictable throughput and fewer cascading failures.
+
+
+5) Partial failure handling: don’t fail the whole job if 1/5 sources fail (optional but recommended)
+You currently: “if any fail → failJob() with partial results”.
+Proposal
+Define success criteria like:
+
+
+Completed if ≥3/5 sources succeed (store which failed)
+
+
+Failed only if 0/5 or <N succeed
+
+
+Or add a status like completed_with_errors.
+
+
+Reasoning
+News sources will intermittently fail (site down, blocked, bad HTML).
+
+
+Users prefer “some results” over “nothing happened”.
+
+
+6) Time window: be explicit about inclusivity and timezone
+You set today minus 7 days → today. The agent will treat that as dates, but “today” depends on timezone.
+Proposal
+Always compute time_window using UTC dates (since your weekly schedule is UTC).
+
+
+Document whether end_date is inclusive.
+
+
+Reasoning
+Prevents off-by-one issues when users are not in UTC and you later add “user local 9am”.
