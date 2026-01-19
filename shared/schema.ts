@@ -175,6 +175,49 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+// Source scrolling jobs - job queue for triggering source_scrolling agent
+export const sourceScrollingJobs = pgTable("source_scrolling_jobs", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  triggerType: varchar("trigger_type", { length: 50 }).notNull(), // 'onboarding' | 'preferences_update' | 'weekly'
+  priority: integer("priority").notNull(), // 1=onboarding (highest), 2=preferences_update, 3=weekly (lowest)
+  scheduledFor: timestamp("scheduled_for").notNull(),
+  status: varchar("status", { length: 50 }).default("queued").notNull(), // 'queued' | 'running' | 'completed' | 'completed_with_errors' | 'failed'
+  
+  // Locking
+  lockedAt: timestamp("locked_at"),
+  lockedBy: varchar("locked_by", { length: 100 }),
+  heartbeatAt: timestamp("heartbeat_at"),
+  
+  // Retry
+  attempts: integer("attempts").default(0).notNull(),
+  maxAttempts: integer("max_attempts").default(3).notNull(),
+  nextRetryAt: timestamp("next_retry_at"),
+  lastError: text("last_error"),
+  
+  // Execution metadata
+  startedAt: timestamp("started_at"),
+  finishedAt: timestamp("finished_at"),
+  durationMs: integer("duration_ms"),
+  
+  // Results
+  sourceResults: json("source_results").$type<{
+    sourceId: number;
+    sourceName: string;
+    status: 'pending' | 'running' | 'completed' | 'failed';
+    agentRunId?: string;
+    error?: string;
+    articlesSummarized?: number;
+  }[]>().default([]),
+  reportId: integer("report_id").references(() => reports.id),
+  runId: integer("run_id").references(() => reportRuns.id),
+  
+  // Timestamps
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+// Note: Idempotency enforced via unique index on (user_id, trigger_type, scheduled_for::date) - see migration
+
 // Relations
 export const usersRelations = relations(users, ({ one, many }) => ({
   profile: one(userProfiles, {
@@ -182,6 +225,22 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     references: [userProfiles.userId],
   }),
   reports: many(reports),
+  sourceScrollingJobs: many(sourceScrollingJobs),
+}));
+
+export const sourceScrollingJobsRelations = relations(sourceScrollingJobs, ({ one }) => ({
+  user: one(users, {
+    fields: [sourceScrollingJobs.userId],
+    references: [users.id],
+  }),
+  report: one(reports, {
+    fields: [sourceScrollingJobs.reportId],
+    references: [reports.id],
+  }),
+  reportRun: one(reportRuns, {
+    fields: [sourceScrollingJobs.runId],
+    references: [reportRuns.id],
+  }),
 }));
 
 export const userProfilesRelations = relations(userProfiles, ({ one }) => ({
@@ -294,3 +353,5 @@ export type FeatureInterestClick = typeof featureInterestClicks.$inferSelect;
 export type InsertFeatureInterestClick = typeof featureInterestClicks.$inferInsert;
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type InsertPasswordResetToken = typeof passwordResetTokens.$inferInsert;
+export type SourceScrollingJob = typeof sourceScrollingJobs.$inferSelect;
+export type InsertSourceScrollingJob = typeof sourceScrollingJobs.$inferInsert;

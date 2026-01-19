@@ -2,12 +2,27 @@ import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import bcrypt from "bcrypt";
 import crypto from "crypto";
-import { storage } from "./storage";
+import { storage, type JobTriggerType } from "./storage";
 import { isAuthenticated, getCurrentUserId, toolAuth } from "./auth";
 import toolsRouter from "./tools-router";
 import { runReportOrchestration } from "./orchestration";
 import { sendPasswordResetEmail } from "./email";
 import { createMcpServer, SSEServerTransport } from "./mcp-server";
+import { startWorker, enqueueWeeklyJobs } from "./job-worker";
+
+// Helper to enqueue job without blocking the request
+async function enqueueJobAsync(userId: number, triggerType: JobTriggerType): Promise<void> {
+  try {
+    const job = await storage.enqueueJob(userId, triggerType);
+    if (job) {
+      console.log(`[JOB QUEUE] Enqueued ${triggerType} job ${job.id} for user ${userId}`);
+    } else {
+      console.log(`[JOB QUEUE] Skipped duplicate ${triggerType} job for user ${userId}`);
+    }
+  } catch (error) {
+    console.error(`[JOB QUEUE] Failed to enqueue ${triggerType} job for user ${userId}:`, error);
+  }
+}
 
 const SALT_ROUNDS = 10;
 
@@ -166,6 +181,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           exclusions,
           preferences,
         });
+        
+        // Trigger source scrolling agent job for preferences update (async, don't block response)
+        // Only trigger if user has completed onboarding (has industry set)
+        if (updated?.industry) {
+          enqueueJobAsync(userId, 'preferences_update');
+        }
+        
         res.json(updated);
       } else {
         const created = await storage.createUserProfile({
@@ -200,6 +222,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!updated) {
         return res.status(404).json({ message: "Profile not found" });
       }
+      
+      // Trigger source scrolling agent job for preferences update (async, don't block response)
+      // Only trigger if user has completed onboarding (has industry set)
+      if (updated.industry) {
+        enqueueJobAsync(userId, 'preferences_update');
+      }
+      
       res.json(updated);
     } catch (error) {
       console.error("Error updating profile:", error);
@@ -820,6 +849,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         geography,
       });
       
+      // Trigger source scrolling agent job for onboarding (async, don't block response)
+      enqueueJobAsync(user.id, 'onboarding');
+      
       // Save user ID to session
       req.session.userId = user.id;
       
@@ -848,6 +880,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error tracking feature interest:", error);
       res.status(500).json({ message: "Failed to track interest" });
+    }
+  });
+
+  // ============ Job Queue Scheduling (Protected by TOOL_SECRET) ============
+  
+  // Schedule weekly jobs for all active users (called by cron at 09:00 UTC Monday)
+  app.post("/api/jobs/schedule-weekly", toolAuth, async (req, res) => {
+    try {
+      const count = await enqueueWeeklyJobs();
+      res.json({ success: true, jobsEnqueued: count });
+    } catch (error) {
+      console.error("Error scheduling weekly jobs:", error);
+      res.status(500).json({ message: "Failed to schedule weekly jobs" });
     }
   });
 

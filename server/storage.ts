@@ -1,6 +1,7 @@
 import { 
   users, userProfiles, sources, sourceIndustryMappings, reports, reportRuns, sourceRuns, 
   articleSummaries, reportOutputs, agentCalls, toolCalls, featureInterestClicks, passwordResetTokens,
+  sourceScrollingJobs,
   type User, type InsertUser, 
   type UserProfile, type InsertUserProfile,
   type Source, type InsertSource,
@@ -13,10 +14,29 @@ import {
   type AgentCall, type InsertAgentCall,
   type ToolCall, type InsertToolCall,
   type FeatureInterestClick,
-  type PasswordResetToken, type InsertPasswordResetToken
+  type PasswordResetToken, type InsertPasswordResetToken,
+  type SourceScrollingJob, type InsertSourceScrollingJob
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, inArray } from "drizzle-orm";
+import { eq, desc, and, inArray, lt, isNull, or, sql, asc } from "drizzle-orm";
+
+// Job trigger types with priority
+export type JobTriggerType = 'onboarding' | 'preferences_update' | 'weekly';
+const TRIGGER_PRIORITY: Record<JobTriggerType, number> = {
+  onboarding: 1,
+  preferences_update: 2,
+  weekly: 3,
+};
+
+// Source result type for job tracking
+export type SourceResult = {
+  sourceId: number;
+  sourceName: string;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  agentRunId?: string;
+  error?: string;
+  articlesSummarized?: number;
+};
 
 export interface IStorage {
   // Users
@@ -110,6 +130,21 @@ export interface IStorage {
   getPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetToken | undefined>;
   markPasswordResetTokenUsed(id: number): Promise<void>;
   invalidateUserPasswordResetTokens(userId: number): Promise<void>;
+  
+  // Source Scrolling Jobs (Job Queue)
+  enqueueJob(userId: number, triggerType: JobTriggerType, scheduledFor?: Date): Promise<SourceScrollingJob | null>;
+  claimJobs(workerId: string, limit?: number): Promise<SourceScrollingJob[]>;
+  updateJobHeartbeat(jobId: number): Promise<void>;
+  completeJob(jobId: number, data: {
+    status: 'completed' | 'completed_with_errors';
+    sourceResults: SourceResult[];
+    reportId: number;
+    runId: number;
+  }): Promise<void>;
+  failJob(jobId: number, error: string, sourceResults?: SourceResult[]): Promise<void>;
+  cleanupStuckJobs(staleMinutes?: number): Promise<number>;
+  getActiveUsersForWeeklyJobs(): Promise<number[]>;
+  getJob(jobId: number): Promise<SourceScrollingJob | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -520,11 +555,183 @@ export class DatabaseStorage implements IStorage {
       await tx.delete(featureInterestClicks).where(eq(featureInterestClicks.userId, userId));
       // Delete password reset tokens (depends on user)
       await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+      // Delete source scrolling jobs (depends on user)
+      await tx.delete(sourceScrollingJobs).where(eq(sourceScrollingJobs.userId, userId));
       // Delete user profile (depends on user)
       await tx.delete(userProfiles).where(eq(userProfiles.userId, userId));
       // Finally delete the user
       await tx.delete(users).where(eq(users.id, userId));
     });
+  }
+
+  // Source Scrolling Jobs (Job Queue)
+  async enqueueJob(userId: number, triggerType: JobTriggerType, scheduledFor: Date = new Date()): Promise<SourceScrollingJob | null> {
+    const priority = TRIGGER_PRIORITY[triggerType];
+    
+    try {
+      const [job] = await db.insert(sourceScrollingJobs)
+        .values({
+          userId,
+          triggerType,
+          priority,
+          scheduledFor,
+          status: 'queued',
+        })
+        .onConflictDoNothing()
+        .returning();
+      
+      return job || null;
+    } catch (error) {
+      // Handle unique constraint violation (idempotency)
+      const errorMsg = (error as Error).message || '';
+      if (errorMsg.includes('duplicate') || errorMsg.includes('unique')) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async claimJobs(workerId: string, limit: number = 2): Promise<SourceScrollingJob[]> {
+    const now = new Date();
+    
+    // Use raw SQL for FOR UPDATE SKIP LOCKED
+    const result = await db.execute(sql`
+      UPDATE source_scrolling_jobs
+      SET 
+        status = 'running',
+        locked_at = ${now},
+        locked_by = ${workerId},
+        started_at = ${now},
+        heartbeat_at = ${now},
+        attempts = attempts + 1,
+        updated_at = ${now}
+      WHERE id IN (
+        SELECT id FROM source_scrolling_jobs
+        WHERE status = 'queued'
+          AND (next_retry_at IS NULL OR next_retry_at <= ${now})
+          AND locked_at IS NULL
+        ORDER BY priority ASC, scheduled_for ASC
+        FOR UPDATE SKIP LOCKED
+        LIMIT ${limit}
+      )
+      RETURNING *
+    `);
+    
+    return (result.rows || []) as SourceScrollingJob[];
+  }
+
+  async updateJobHeartbeat(jobId: number): Promise<void> {
+    await db.update(sourceScrollingJobs)
+      .set({ 
+        heartbeatAt: new Date(),
+        updatedAt: new Date()
+      })
+      .where(eq(sourceScrollingJobs.id, jobId));
+  }
+
+  async completeJob(jobId: number, data: {
+    status: 'completed' | 'completed_with_errors';
+    sourceResults: SourceResult[];
+    reportId: number;
+    runId: number;
+  }): Promise<void> {
+    const job = await this.getJob(jobId);
+    const now = new Date();
+    const durationMs = job?.startedAt ? now.getTime() - job.startedAt.getTime() : null;
+    
+    await db.update(sourceScrollingJobs)
+      .set({
+        status: data.status,
+        sourceResults: data.sourceResults,
+        reportId: data.reportId,
+        runId: data.runId,
+        finishedAt: now,
+        durationMs,
+        lockedAt: null,
+        lockedBy: null,
+        updatedAt: now,
+      })
+      .where(eq(sourceScrollingJobs.id, jobId));
+  }
+
+  async failJob(jobId: number, error: string, sourceResults?: SourceResult[]): Promise<void> {
+    const job = await this.getJob(jobId);
+    if (!job) return;
+    
+    const now = new Date();
+    const durationMs = job.startedAt ? now.getTime() - job.startedAt.getTime() : null;
+    const attempts = job.attempts;
+    const maxAttempts = job.maxAttempts;
+    
+    if (attempts < maxAttempts) {
+      // Retry with exponential backoff: 1min, 4min, 16min...
+      const backoffMinutes = Math.pow(4, attempts - 1);
+      const nextRetryAt = new Date(now.getTime() + backoffMinutes * 60 * 1000);
+      
+      await db.update(sourceScrollingJobs)
+        .set({
+          status: 'queued',
+          lastError: error,
+          sourceResults: sourceResults || job.sourceResults,
+          nextRetryAt,
+          lockedAt: null,
+          lockedBy: null,
+          finishedAt: now,
+          durationMs,
+          updatedAt: now,
+        })
+        .where(eq(sourceScrollingJobs.id, jobId));
+    } else {
+      // Max attempts reached, mark as failed
+      await db.update(sourceScrollingJobs)
+        .set({
+          status: 'failed',
+          lastError: error,
+          sourceResults: sourceResults || job.sourceResults,
+          finishedAt: now,
+          durationMs,
+          lockedAt: null,
+          lockedBy: null,
+          updatedAt: now,
+        })
+        .where(eq(sourceScrollingJobs.id, jobId));
+    }
+  }
+
+  async cleanupStuckJobs(staleMinutes: number = 5): Promise<number> {
+    const staleThreshold = new Date(Date.now() - staleMinutes * 60 * 1000);
+    
+    const result = await db.execute(sql`
+      UPDATE source_scrolling_jobs
+      SET 
+        status = 'queued',
+        locked_at = NULL,
+        locked_by = NULL,
+        next_retry_at = NOW() + INTERVAL '1 minute',
+        last_error = 'Job timed out (worker likely crashed)',
+        updated_at = NOW()
+      WHERE status = 'running'
+        AND locked_at < ${staleThreshold}
+      RETURNING id
+    `);
+    
+    return (result.rows || []).length;
+  }
+
+  async getActiveUsersForWeeklyJobs(): Promise<number[]> {
+    // Get users who have completed profiles (have industry set)
+    const usersWithProfiles = await db.select({ userId: userProfiles.userId })
+      .from(userProfiles)
+      .where(sql`${userProfiles.industry} IS NOT NULL`);
+    
+    return usersWithProfiles.map(u => u.userId);
+  }
+
+  async getJob(jobId: number): Promise<SourceScrollingJob | undefined> {
+    const [job] = await db.select()
+      .from(sourceScrollingJobs)
+      .where(eq(sourceScrollingJobs.id, jobId));
+    return job || undefined;
   }
 }
 

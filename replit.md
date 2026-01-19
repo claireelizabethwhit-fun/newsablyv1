@@ -44,6 +44,48 @@ The app uses two OpenAI-powered agents:
 - **source_scrolling agent**: Scrapes configured news sources (RSS/sitemaps), fetches articles, and generates summaries. Outputs to `article_summaries` table.
 - **insight agent**: Takes article summaries and generates personalized insights, trends, and reports based on user preferences. Outputs to `report_outputs` table.
 
+### Job Queue System
+The app uses a background job queue to trigger the source_scrolling agent:
+
+**Triggers:**
+1. **Onboarding** (priority 1): Automatically enqueued when user completes account setup
+2. **Preferences Update** (priority 2): Automatically enqueued when user updates profile preferences
+3. **Weekly** (priority 3): Scheduled via `POST /api/jobs/schedule-weekly` (protected by TOOL_SECRET)
+
+**Job Table:** `source_scrolling_jobs`
+- Locking: `locked_at`, `locked_by` columns prevent duplicate processing
+- Idempotency: Unique index on `(user_id, trigger_type, scheduled_for::date)` prevents duplicate jobs
+- Retry: `max_attempts` (default 3), `next_retry_at` with exponential backoff
+- Heartbeat: `heartbeat_at` column updated during long runs; stuck jobs (>5 min) auto-reset
+- Source results: JSONB column tracks per-source success/failure
+
+**Worker Logic:**
+- Polls every 10 seconds, claims up to 2 jobs per tick
+- Processes jobs sequentially, but runs 5 sources in parallel per job (one per industry source)
+- Semaphore limits concurrent OpenAI API calls to 10 globally
+- Success criteria: ≥3/5 sources must complete for job to succeed
+- Status: `completed` (5/5), `completed_with_errors` (3-4/5), `failed` (<3/5)
+
+**Agent Payload Schema (sent to OpenAI workflow):**
+```json
+{
+  "schema_version": "v1",
+  "request_context": { "request_id", "report_id", "run_id", "source_run_id" },
+  "source": { "name", "homepage_url", "allowed_domains", "seed_rss_urls", "seed_sitemap_urls" },
+  "time_window": { "start_date", "end_date" },  // UTC, 7-day window, end_date inclusive
+  "profile": { "subtopics", "industry_definition", "exclusions" },
+  "constraints": { "max_discovered_urls", "max_articles_to_fetch", "max_articles_to_summarize", "max_article_chars" }
+}
+```
+
+**Environment Variables:**
+- `SOURCE_SCROLLING_WORKFLOW_ID`: OpenAI workflow ID (default: `wf_6968f81ddfe08190944fe4fe4dee1a1d02954009604f5688`)
+- `OPENAI_API_KEY`: Required for calling OpenAI API
+
+**Files:**
+- `server/job-worker.ts`: Worker implementation with semaphore, payload builder, OpenAI integration
+- `server/storage.ts`: Job queue storage methods (enqueueJob, claimJobs, completeJob, failJob, cleanupStuckJobs)
+
 ### MCP Server Endpoint
 The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Builder integration:
 - **Endpoint**: `GET /api/sse` (SSE transport)

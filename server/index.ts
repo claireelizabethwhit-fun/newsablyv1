@@ -3,6 +3,7 @@ import cors from "cors";
 import session from "express-session";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic } from "./vite";
+import { startWorker } from "./job-worker";
 
 const app = express();
 
@@ -95,5 +96,8 @@ app.use((req, res, next) => {
     host: "0.0.0.0",
   }, () => {
     console.log(`Server running on port ${port}`);
+    
+    // Start the job queue worker
+    startWorker();
   });
 })();

@@ -12,7 +12,7 @@ import session from "express-session";
 // server/routes.ts
 import { createServer } from "http";
 import bcrypt from "bcrypt";
-import crypto from "crypto";
+import crypto2 from "crypto";
 
 // shared/schema.ts
 var schema_exports = {};
@@ -33,6 +33,8 @@ __export(schema_exports, {
   sourceIndustryMappingsRelations: () => sourceIndustryMappingsRelations,
   sourceRuns: () => sourceRuns,
   sourceRunsRelations: () => sourceRunsRelations,
+  sourceScrollingJobs: () => sourceScrollingJobs,
+  sourceScrollingJobsRelations: () => sourceScrollingJobsRelations,
   sources: () => sources,
   sourcesRelations: () => sourcesRelations,
   toolCalls: () => toolCalls,
@@ -193,12 +195,58 @@ var passwordResetTokens = pgTable("password_reset_tokens", {
   usedAt: timestamp("used_at"),
   createdAt: timestamp("created_at").defaultNow().notNull()
 });
+var sourceScrollingJobs = pgTable("source_scrolling_jobs", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  triggerType: varchar("trigger_type", { length: 50 }).notNull(),
+  // 'onboarding' | 'preferences_update' | 'weekly'
+  priority: integer("priority").notNull(),
+  // 1=onboarding (highest), 2=preferences_update, 3=weekly (lowest)
+  scheduledFor: timestamp("scheduled_for").notNull(),
+  status: varchar("status", { length: 50 }).default("queued").notNull(),
+  // 'queued' | 'running' | 'completed' | 'completed_with_errors' | 'failed'
+  // Locking
+  lockedAt: timestamp("locked_at"),
+  lockedBy: varchar("locked_by", { length: 100 }),
+  heartbeatAt: timestamp("heartbeat_at"),
+  // Retry
+  attempts: integer("attempts").default(0).notNull(),
+  maxAttempts: integer("max_attempts").default(3).notNull(),
+  nextRetryAt: timestamp("next_retry_at"),
+  lastError: text("last_error"),
+  // Execution metadata
+  startedAt: timestamp("started_at"),
+  finishedAt: timestamp("finished_at"),
+  durationMs: integer("duration_ms"),
+  // Results
+  sourceResults: json("source_results").$type().default([]),
+  reportId: integer("report_id").references(() => reports.id),
+  runId: integer("run_id").references(() => reportRuns.id),
+  // Timestamps
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+});
 var usersRelations = relations(users, ({ one, many }) => ({
   profile: one(userProfiles, {
     fields: [users.id],
     references: [userProfiles.userId]
   }),
-  reports: many(reports)
+  reports: many(reports),
+  sourceScrollingJobs: many(sourceScrollingJobs)
+}));
+var sourceScrollingJobsRelations = relations(sourceScrollingJobs, ({ one }) => ({
+  user: one(users, {
+    fields: [sourceScrollingJobs.userId],
+    references: [users.id]
+  }),
+  report: one(reports, {
+    fields: [sourceScrollingJobs.reportId],
+    references: [reports.id]
+  }),
+  reportRun: one(reportRuns, {
+    fields: [sourceScrollingJobs.runId],
+    references: [reportRuns.id]
+  })
 }));
 var userProfilesRelations = relations(userProfiles, ({ one }) => ({
   user: one(users, {
@@ -287,7 +335,12 @@ var pool = new Pool({ connectionString: process.env.DATABASE_URL });
 var db = drizzle(pool, { schema: schema_exports });
 
 // server/storage.ts
-import { eq, desc, and, inArray } from "drizzle-orm";
+import { eq, desc, and, inArray, sql } from "drizzle-orm";
+var TRIGGER_PRIORITY = {
+  onboarding: 1,
+  preferences_update: 2,
+  weekly: 3
+};
 var DatabaseStorage = class {
   // Users
   async getUser(id) {
@@ -581,9 +634,136 @@ var DatabaseStorage = class {
       await tx.delete(reports).where(eq(reports.userId, userId));
       await tx.delete(featureInterestClicks).where(eq(featureInterestClicks.userId, userId));
       await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+      await tx.delete(sourceScrollingJobs).where(eq(sourceScrollingJobs.userId, userId));
       await tx.delete(userProfiles).where(eq(userProfiles.userId, userId));
       await tx.delete(users).where(eq(users.id, userId));
     });
+  }
+  // Source Scrolling Jobs (Job Queue)
+  async enqueueJob(userId, triggerType, scheduledFor = /* @__PURE__ */ new Date()) {
+    const priority = TRIGGER_PRIORITY[triggerType];
+    try {
+      const [job] = await db.insert(sourceScrollingJobs).values({
+        userId,
+        triggerType,
+        priority,
+        scheduledFor,
+        status: "queued"
+      }).onConflictDoNothing().returning();
+      return job || null;
+    } catch (error) {
+      const errorMsg = error.message || "";
+      if (errorMsg.includes("duplicate") || errorMsg.includes("unique")) {
+        return null;
+      }
+      throw error;
+    }
+  }
+  async claimJobs(workerId, limit = 2) {
+    const now = /* @__PURE__ */ new Date();
+    const result = await db.execute(sql`
+      UPDATE source_scrolling_jobs
+      SET 
+        status = 'running',
+        locked_at = ${now},
+        locked_by = ${workerId},
+        started_at = ${now},
+        heartbeat_at = ${now},
+        attempts = attempts + 1,
+        updated_at = ${now}
+      WHERE id IN (
+        SELECT id FROM source_scrolling_jobs
+        WHERE status = 'queued'
+          AND (next_retry_at IS NULL OR next_retry_at <= ${now})
+          AND locked_at IS NULL
+        ORDER BY priority ASC, scheduled_for ASC
+        FOR UPDATE SKIP LOCKED
+        LIMIT ${limit}
+      )
+      RETURNING *
+    `);
+    return result.rows || [];
+  }
+  async updateJobHeartbeat(jobId) {
+    await db.update(sourceScrollingJobs).set({
+      heartbeatAt: /* @__PURE__ */ new Date(),
+      updatedAt: /* @__PURE__ */ new Date()
+    }).where(eq(sourceScrollingJobs.id, jobId));
+  }
+  async completeJob(jobId, data) {
+    const job = await this.getJob(jobId);
+    const now = /* @__PURE__ */ new Date();
+    const durationMs = job?.startedAt ? now.getTime() - job.startedAt.getTime() : null;
+    await db.update(sourceScrollingJobs).set({
+      status: data.status,
+      sourceResults: data.sourceResults,
+      reportId: data.reportId,
+      runId: data.runId,
+      finishedAt: now,
+      durationMs,
+      lockedAt: null,
+      lockedBy: null,
+      updatedAt: now
+    }).where(eq(sourceScrollingJobs.id, jobId));
+  }
+  async failJob(jobId, error, sourceResults) {
+    const job = await this.getJob(jobId);
+    if (!job) return;
+    const now = /* @__PURE__ */ new Date();
+    const durationMs = job.startedAt ? now.getTime() - job.startedAt.getTime() : null;
+    const attempts = job.attempts;
+    const maxAttempts = job.maxAttempts;
+    if (attempts < maxAttempts) {
+      const backoffMinutes = Math.pow(4, attempts - 1);
+      const nextRetryAt = new Date(now.getTime() + backoffMinutes * 60 * 1e3);
+      await db.update(sourceScrollingJobs).set({
+        status: "queued",
+        lastError: error,
+        sourceResults: sourceResults || job.sourceResults,
+        nextRetryAt,
+        lockedAt: null,
+        lockedBy: null,
+        finishedAt: now,
+        durationMs,
+        updatedAt: now
+      }).where(eq(sourceScrollingJobs.id, jobId));
+    } else {
+      await db.update(sourceScrollingJobs).set({
+        status: "failed",
+        lastError: error,
+        sourceResults: sourceResults || job.sourceResults,
+        finishedAt: now,
+        durationMs,
+        lockedAt: null,
+        lockedBy: null,
+        updatedAt: now
+      }).where(eq(sourceScrollingJobs.id, jobId));
+    }
+  }
+  async cleanupStuckJobs(staleMinutes = 5) {
+    const staleThreshold = new Date(Date.now() - staleMinutes * 60 * 1e3);
+    const result = await db.execute(sql`
+      UPDATE source_scrolling_jobs
+      SET 
+        status = 'queued',
+        locked_at = NULL,
+        locked_by = NULL,
+        next_retry_at = NOW() + INTERVAL '1 minute',
+        last_error = 'Job timed out (worker likely crashed)',
+        updated_at = NOW()
+      WHERE status = 'running'
+        AND locked_at < ${staleThreshold}
+      RETURNING id
+    `);
+    return (result.rows || []).length;
+  }
+  async getActiveUsersForWeeklyJobs() {
+    const usersWithProfiles = await db.select({ userId: userProfiles.userId }).from(userProfiles).where(sql`${userProfiles.industry} IS NOT NULL`);
+    return usersWithProfiles.map((u) => u.userId);
+  }
+  async getJob(jobId) {
+    const [job] = await db.select().from(sourceScrollingJobs).where(eq(sourceScrollingJobs.id, jobId));
+    return job || void 0;
   }
 };
 var storage = new DatabaseStorage();
@@ -2097,7 +2277,295 @@ function createMcpServer() {
   return server;
 }
 
+// server/job-worker.ts
+import crypto from "crypto";
+function generateUUID() {
+  return crypto.randomUUID();
+}
+var DEFAULT_WORKFLOW_ID = "wf_6968f81ddfe08190944fe4fe4dee1a1d02954009604f5688";
+var DEFAULT_OPENAI_API_URL = "https://api.openai.com/v1/responses";
+function getWorkflowId() {
+  return process.env.SOURCE_SCROLLING_WORKFLOW_ID || DEFAULT_WORKFLOW_ID;
+}
+function getOpenAIApiUrl() {
+  return process.env.OPENAI_API_URL || DEFAULT_OPENAI_API_URL;
+}
+var WORKER_CONFIG = {
+  POLL_INTERVAL_MS: 1e4,
+  JOBS_PER_TICK: 2,
+  MAX_CONCURRENT_OPENAI_CALLS: 10,
+  STUCK_JOB_THRESHOLD_MINUTES: 5,
+  HEARTBEAT_INTERVAL_MS: 3e4,
+  MIN_SOURCES_FOR_SUCCESS: 3
+};
+var Semaphore = class {
+  constructor(permits) {
+    this.waitQueue = [];
+    this.permits = permits;
+  }
+  async acquire() {
+    if (this.permits > 0) {
+      this.permits--;
+      return;
+    }
+    return new Promise((resolve) => {
+      this.waitQueue.push(resolve);
+    });
+  }
+  release() {
+    if (this.waitQueue.length > 0) {
+      const next = this.waitQueue.shift();
+      next?.();
+    } else {
+      this.permits++;
+    }
+  }
+};
+var openAISemaphore = new Semaphore(WORKER_CONFIG.MAX_CONCURRENT_OPENAI_CALLS);
+function formatDateUTC(date) {
+  return date.toISOString().split("T")[0];
+}
+function getTimeWindow() {
+  const now = /* @__PURE__ */ new Date();
+  const endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const startDate = new Date(endDate);
+  startDate.setUTCDate(startDate.getUTCDate() - 7);
+  return {
+    start_date: formatDateUTC(startDate),
+    end_date: formatDateUTC(endDate)
+  };
+}
+function buildAgentPayload(requestId, reportId, runId, sourceRunId, source, profile) {
+  return {
+    schema_version: "v1",
+    request_context: {
+      request_id: requestId,
+      report_id: reportId,
+      run_id: runId,
+      source_run_id: sourceRunId
+    },
+    source: {
+      name: source.name,
+      homepage_url: source.homepageUrl,
+      allowed_domains: source.allowedDomains || [],
+      seed_rss_urls: source.seedRssUrls || [],
+      seed_sitemap_urls: source.seedSitemapUrls || []
+    },
+    time_window: getTimeWindow(),
+    profile: {
+      subtopics: profile.subtopics || [],
+      industry_definition: profile.industryDefinition || profile.industry || "",
+      exclusions: profile.exclusions || []
+    },
+    constraints: {
+      max_discovered_urls: DEFAULTS.MAX_DISCOVERED_URLS,
+      max_articles_to_fetch: DEFAULTS.MAX_ARTICLES_TO_FETCH,
+      max_articles_to_summarize: DEFAULTS.MAX_ARTICLES_TO_SUMMARIZE,
+      max_article_chars: DEFAULTS.MAX_CHARS
+    }
+  };
+}
+async function callOpenAIWorkflow(payload) {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    return { success: false, error: "OPENAI_API_KEY not configured" };
+  }
+  await openAISemaphore.acquire();
+  try {
+    const response = await fetch(getOpenAIApiUrl(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        workflow_id: getWorkflowId(),
+        input: payload
+      })
+    });
+    if (!response.ok) {
+      const errorText = await response.text();
+      return { success: false, error: `OpenAI API error: ${response.status} - ${errorText}` };
+    }
+    const result = await response.json();
+    return {
+      success: true,
+      agentRunId: result.id || result.run_id || "unknown"
+    };
+  } catch (error) {
+    return { success: false, error: `Network error: ${error.message}` };
+  } finally {
+    openAISemaphore.release();
+  }
+}
+async function processJob(job, workerId) {
+  console.log(`[WORKER ${workerId}] Processing job ${job.id} for user ${job.userId} (${job.triggerType})`);
+  const profile = await storage.getUserProfile(job.userId);
+  if (!profile || !profile.industry) {
+    await storage.failJob(job.id, "User profile not found or missing industry");
+    return;
+  }
+  const sources2 = await storage.getSourcesByIndustry(profile.industry);
+  if (sources2.length === 0) {
+    await storage.failJob(job.id, `No sources found for industry: ${profile.industry}`);
+    return;
+  }
+  const timeWindow = getTimeWindow();
+  const report = await storage.createReport({
+    userId: job.userId,
+    industry: profile.industry,
+    roleLevel: profile.roleLevel || void 0,
+    geography: profile.geography || void 0,
+    subtopics: profile.subtopics || [],
+    exclusions: profile.exclusions || [],
+    preferences: profile.preferences || {},
+    timeWindowStart: new Date(timeWindow.start_date),
+    timeWindowEnd: new Date(timeWindow.end_date),
+    status: "running"
+  });
+  const reportRun = await storage.createReportRun({
+    reportId: report.id,
+    appVersion: "1.0.0",
+    promptVersionSourceScrolling: "v1",
+    status: "running"
+  });
+  const sourceResults = sources2.slice(0, 5).map((s) => ({
+    sourceId: s.id,
+    sourceName: s.name,
+    status: "pending"
+  }));
+  const heartbeatInterval = setInterval(async () => {
+    try {
+      await storage.updateJobHeartbeat(job.id);
+    } catch (e) {
+      console.error(`[WORKER ${workerId}] Heartbeat failed for job ${job.id}:`, e);
+    }
+  }, WORKER_CONFIG.HEARTBEAT_INTERVAL_MS);
+  try {
+    const sourceRunPromises = sources2.slice(0, 5).map(async (source, index) => {
+      const sourceRun = await storage.createSourceRun({
+        reportRunId: reportRun.id,
+        sourceId: source.id,
+        status: "running",
+        startedAt: /* @__PURE__ */ new Date()
+      });
+      sourceResults[index].status = "running";
+      const requestId = generateUUID();
+      const payload = buildAgentPayload(
+        requestId,
+        report.id,
+        reportRun.id,
+        sourceRun.id,
+        source,
+        profile
+      );
+      const result = await callOpenAIWorkflow(payload);
+      if (result.success) {
+        sourceResults[index].status = "completed";
+        sourceResults[index].agentRunId = result.agentRunId;
+        await storage.updateSourceRun(sourceRun.id, {
+          status: "completed",
+          finishedAt: /* @__PURE__ */ new Date()
+        });
+      } else {
+        sourceResults[index].status = "failed";
+        sourceResults[index].error = result.error;
+        await storage.updateSourceRun(sourceRun.id, {
+          status: "failed",
+          errorMessage: result.error,
+          finishedAt: /* @__PURE__ */ new Date()
+        });
+      }
+      return result;
+    });
+    await Promise.all(sourceRunPromises);
+    const completedCount = sourceResults.filter((r) => r.status === "completed").length;
+    const failedCount = sourceResults.filter((r) => r.status === "failed").length;
+    console.log(`[WORKER ${workerId}] Job ${job.id} finished: ${completedCount}/5 sources completed, ${failedCount}/5 failed`);
+    if (completedCount >= WORKER_CONFIG.MIN_SOURCES_FOR_SUCCESS) {
+      const status = failedCount > 0 ? "completed_with_errors" : "completed";
+      await storage.completeJob(job.id, {
+        status,
+        sourceResults,
+        reportId: report.id,
+        runId: reportRun.id
+      });
+      await storage.updateReportRunStatus(reportRun.id, status === "completed" ? "complete" : "complete");
+      await storage.updateReportStatus(report.id, status === "completed" ? "complete" : "complete");
+    } else {
+      const errors = sourceResults.filter((r) => r.error).map((r) => `${r.sourceName}: ${r.error}`).join("; ");
+      await storage.failJob(job.id, `Only ${completedCount}/5 sources completed. Errors: ${errors}`, sourceResults);
+      await storage.updateReportRunStatus(reportRun.id, "failed");
+      await storage.updateReportStatus(report.id, "failed", errors);
+    }
+  } finally {
+    clearInterval(heartbeatInterval);
+  }
+}
+var isRunning = false;
+var workerInterval = null;
+async function workerTick(workerId) {
+  try {
+    const stuckCount = await storage.cleanupStuckJobs(WORKER_CONFIG.STUCK_JOB_THRESHOLD_MINUTES);
+    if (stuckCount > 0) {
+      console.log(`[WORKER ${workerId}] Cleaned up ${stuckCount} stuck jobs`);
+    }
+    const jobs = await storage.claimJobs(workerId, WORKER_CONFIG.JOBS_PER_TICK);
+    if (jobs.length === 0) {
+      return;
+    }
+    console.log(`[WORKER ${workerId}] Claimed ${jobs.length} jobs`);
+    for (const job of jobs) {
+      try {
+        await processJob(job, workerId);
+      } catch (error) {
+        console.error(`[WORKER ${workerId}] Error processing job ${job.id}:`, error);
+        await storage.failJob(job.id, `Unexpected error: ${error.message}`);
+      }
+    }
+  } catch (error) {
+    console.error(`[WORKER ${workerId}] Worker tick error:`, error);
+  }
+}
+function startWorker() {
+  if (isRunning) {
+    console.log("[WORKER] Worker already running");
+    return;
+  }
+  const workerId = `worker-${process.pid}-${Date.now()}`;
+  console.log(`[WORKER] Starting job worker: ${workerId}`);
+  isRunning = true;
+  workerTick(workerId);
+  workerInterval = setInterval(() => {
+    workerTick(workerId);
+  }, WORKER_CONFIG.POLL_INTERVAL_MS);
+}
+async function enqueueWeeklyJobs() {
+  const userIds = await storage.getActiveUsersForWeeklyJobs();
+  let enqueuedCount = 0;
+  for (const userId of userIds) {
+    const job = await storage.enqueueJob(userId, "weekly");
+    if (job) {
+      enqueuedCount++;
+    }
+  }
+  console.log(`[WEEKLY] Enqueued ${enqueuedCount} weekly jobs for ${userIds.length} active users`);
+  return enqueuedCount;
+}
+
 // server/routes.ts
+async function enqueueJobAsync(userId, triggerType) {
+  try {
+    const job = await storage.enqueueJob(userId, triggerType);
+    if (job) {
+      console.log(`[JOB QUEUE] Enqueued ${triggerType} job ${job.id} for user ${userId}`);
+    } else {
+      console.log(`[JOB QUEUE] Skipped duplicate ${triggerType} job for user ${userId}`);
+    }
+  } catch (error) {
+    console.error(`[JOB QUEUE] Failed to enqueue ${triggerType} job for user ${userId}:`, error);
+  }
+}
 var SALT_ROUNDS = 10;
 var mcpTransports = /* @__PURE__ */ new Map();
 var mcpServers = /* @__PURE__ */ new Map();
@@ -2213,6 +2681,9 @@ async function registerRoutes(app2) {
           exclusions,
           preferences
         });
+        if (updated?.industry) {
+          enqueueJobAsync(userId, "preferences_update");
+        }
         res.json(updated);
       } else {
         const created = await storage.createUserProfile({
@@ -2243,6 +2714,9 @@ async function registerRoutes(app2) {
       const updated = await storage.updateUserProfile(userId, updates);
       if (!updated) {
         return res.status(404).json({ message: "Profile not found" });
+      }
+      if (updated.industry) {
+        enqueueJobAsync(userId, "preferences_update");
       }
       res.json(updated);
     } catch (error) {
@@ -2609,8 +3083,8 @@ async function registerRoutes(app2) {
       const user = await storage.getUserByEmail(email);
       if (user) {
         await storage.invalidateUserPasswordResetTokens(user.id);
-        const rawToken = crypto.randomBytes(32).toString("hex");
-        const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+        const rawToken = crypto2.randomBytes(32).toString("hex");
+        const tokenHash = crypto2.createHash("sha256").update(rawToken).digest("hex");
         const expiresAt = new Date(Date.now() + 60 * 60 * 1e3);
         await storage.createPasswordResetToken({
           userId: user.id,
@@ -2640,7 +3114,7 @@ async function registerRoutes(app2) {
       if (newPassword.length < 6) {
         return res.status(400).json({ message: "Password must be at least 6 characters" });
       }
-      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+      const tokenHash = crypto2.createHash("sha256").update(token).digest("hex");
       const resetToken = await storage.getPasswordResetTokenByHash(tokenHash);
       if (!resetToken) {
         return res.status(400).json({ message: "Invalid or expired reset link" });
@@ -2715,6 +3189,7 @@ async function registerRoutes(app2) {
         roleLevel,
         geography
       });
+      enqueueJobAsync(user.id, "onboarding");
       req.session.userId = user.id;
       res.status(201).json({
         user: { id: user.id, email: user.email },
@@ -2737,6 +3212,15 @@ async function registerRoutes(app2) {
     } catch (error) {
       console.error("Error tracking feature interest:", error);
       res.status(500).json({ message: "Failed to track interest" });
+    }
+  });
+  app2.post("/api/jobs/schedule-weekly", toolAuth, async (req, res) => {
+    try {
+      const count = await enqueueWeeklyJobs();
+      res.json({ success: true, jobsEnqueued: count });
+    } catch (error) {
+      console.error("Error scheduling weekly jobs:", error);
+      res.status(500).json({ message: "Failed to schedule weekly jobs" });
     }
   });
   app2.post("/api/reports", isAuthenticated, async (req, res) => {
@@ -2960,5 +3444,6 @@ app.use((req, res, next) => {
     host: "0.0.0.0"
   }, () => {
     console.log(`Server running on port ${port}`);
+    startWorker();
   });
 })();
