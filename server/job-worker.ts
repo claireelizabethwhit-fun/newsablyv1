@@ -2,6 +2,12 @@ import { storage, type JobTriggerType, type SourceResult } from "./storage";
 import type { SourceScrollingJob, UserProfile, Source } from "@shared/schema";
 import crypto from "crypto";
 import { DEFAULTS } from "./tool-utils";
+import { 
+  discoverSourceEndpoints, 
+  fetchFeedItems, 
+  fetchArticle, 
+  storeArticleSummary 
+} from "./tool-handlers";
 
 function generateUUID(): string {
   return crypto.randomUUID();
@@ -143,41 +149,152 @@ function buildAgentPayload(
   };
 }
 
-async function callOpenAIWorkflow(payload: AgentPayload): Promise<{ success: boolean; agentRunId?: string; error?: string }> {
+async function summarizeArticle(
+  articleText: string, 
+  title: string, 
+  profile: { subtopics: string[]; industry_definition: string }
+): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    return { success: false, error: "OPENAI_API_KEY not configured" };
+    throw new Error("OPENAI_API_KEY not configured");
   }
 
   await openAISemaphore.acquire();
   
   try {
-    const response = await fetch(getOpenAIApiUrl(), {
+    // the newest OpenAI model is "gpt-5" which was released August 7, 2025. do not change this unless explicitly requested by the user
+    const response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        workflow_id: getWorkflowId(),
-        input: payload,
+        model: "gpt-5",
+        input: `Summarize this article for a product manager in the ${profile.industry_definition} industry.
+Focus on aspects relevant to these topics: ${profile.subtopics.join(", ") || "general industry trends"}.
+
+Title: ${title}
+
+Article:
+${articleText.slice(0, 4000)}
+
+Provide a 2-3 sentence summary highlighting key insights and implications for product managers.`,
       }),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      return { success: false, error: `OpenAI API error: ${response.status} - ${errorText}` };
+      throw new Error(`OpenAI API error: ${response.status} - ${errorText}`);
     }
 
     const result = await response.json();
-    return { 
-      success: true, 
-      agentRunId: result.id || result.run_id || "unknown",
-    };
-  } catch (error) {
-    return { success: false, error: `Network error: ${(error as Error).message}` };
+    const output = result.output?.[0]?.content?.[0]?.text || result.output?.[0]?.text || "Summary unavailable";
+    return output;
   } finally {
     openAISemaphore.release();
+  }
+}
+
+async function processSourceDirectly(payload: AgentPayload): Promise<{ success: boolean; articlesProcessed: number; error?: string }> {
+  try {
+    const { source, time_window, profile, constraints, request_context } = payload;
+    let articlesProcessed = 0;
+    
+    // Step 1: Get feed URLs (use seed URLs if available, otherwise discover)
+    let feedUrls = source.seed_rss_urls || [];
+    
+    if (feedUrls.length === 0 && source.homepage_url) {
+      const discoverResult = await discoverSourceEndpoints({
+        homepage_url: source.homepage_url,
+        allowed_domains: source.allowed_domains,
+        max_candidates_per_type: 10,
+      });
+      
+      if (discoverResult.status_code === 200 && discoverResult.data) {
+        const discovered = discoverResult.data as { rss_feeds?: { url: string }[]; atom_feeds?: { url: string }[] };
+        feedUrls = [
+          ...(discovered.rss_feeds?.map(f => f.url) || []),
+          ...(discovered.atom_feeds?.map(f => f.url) || []),
+        ].slice(0, 5);
+      }
+    }
+    
+    if (feedUrls.length === 0) {
+      return { success: false, articlesProcessed: 0, error: "No RSS feeds found" };
+    }
+    
+    // Step 2: Fetch articles from feeds
+    const allArticles: Array<{ url: string; title: string; published_date?: string }> = [];
+    
+    for (const feedUrl of feedUrls.slice(0, 3)) {
+      const feedResult = await fetchFeedItems({
+        feed_url: feedUrl,
+        allowed_domains: source.allowed_domains,
+        time_window: { start_date: time_window.start_date, end_date: time_window.end_date },
+        max_items_in_window: 10,
+      });
+      
+      if (feedResult.status_code === 200 && feedResult.data) {
+        const feedData = feedResult.data as { items?: Array<{ url: string; title: string; published_date?: string }> };
+        allArticles.push(...(feedData.items || []));
+      }
+    }
+    
+    if (allArticles.length === 0) {
+      return { success: false, articlesProcessed: 0, error: "No articles found in feeds" };
+    }
+    
+    // Step 3: Fetch and summarize articles
+    const articlesToProcess = allArticles.slice(0, constraints.max_articles_to_summarize);
+    
+    for (const article of articlesToProcess) {
+      try {
+        // Fetch article content
+        const articleResult = await fetchArticle({
+          url: article.url,
+          allowed_domains: source.allowed_domains,
+          max_chars: constraints.max_article_chars,
+        });
+        
+        if (articleResult.status_code !== 200 || !articleResult.data) {
+          continue;
+        }
+        
+        const articleData = articleResult.data as { text?: string; title?: string; published_date?: string };
+        const text = articleData.text || "";
+        
+        if (text.length < 100) {
+          continue;
+        }
+        
+        // Generate summary using OpenAI
+        const summary = await summarizeArticle(text, article.title || articleData.title || "", profile);
+        
+        // Store the summary
+        await storeArticleSummary({
+          request_context: {
+            report_id: String(request_context.report_id),
+            run_id: String(request_context.run_id),
+          },
+          source: { name: source.name },
+          article: {
+            url: article.url,
+            title: article.title || articleData.title || "Untitled",
+            summary,
+            published_at: article.published_date || articleData.published_date,
+          },
+        });
+        
+        articlesProcessed++;
+      } catch (articleError) {
+        console.error(`[WORKER] Error processing article ${article.url}:`, articleError);
+      }
+    }
+    
+    return { success: true, articlesProcessed };
+  } catch (error) {
+    return { success: false, articlesProcessed: 0, error: (error as Error).message };
   }
 }
 
@@ -252,11 +369,11 @@ async function processJob(job: SourceScrollingJob, workerId: string): Promise<vo
         profile
       );
 
-      const result = await callOpenAIWorkflow(payload);
+      const result = await processSourceDirectly(payload);
 
       if (result.success) {
         sourceResults[index].status = "completed";
-        sourceResults[index].agentRunId = result.agentRunId;
+        sourceResults[index].articlesSummarized = result.articlesProcessed;
         
         await storage.updateSourceRun(sourceRun.id, {
           status: "completed",
@@ -319,7 +436,13 @@ async function workerTick(workerId: string): Promise<void> {
       console.log(`[WORKER ${workerId}] Cleaned up ${stuckCount} stuck jobs`);
     }
 
-    const jobs = await storage.claimJobs(workerId, WORKER_CONFIG.JOBS_PER_TICK);
+    let jobs: SourceScrollingJob[] = [];
+    try {
+      jobs = await storage.claimJobs(workerId, WORKER_CONFIG.JOBS_PER_TICK);
+    } catch (claimError) {
+      console.error(`[WORKER ${workerId}] claimJobs error:`, claimError);
+      return;
+    }
     
     if (jobs.length === 0) {
       return;

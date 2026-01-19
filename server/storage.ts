@@ -617,7 +617,30 @@ export class DatabaseStorage implements IStorage {
       RETURNING *
     `);
     
-    return (result.rows || []) as SourceScrollingJob[];
+    // Map snake_case columns from raw SQL to camelCase for TypeScript
+    return (result.rows || []).map((row: any) => ({
+      id: row.id,
+      userId: row.user_id,
+      triggerType: row.trigger_type,
+      priority: row.priority,
+      status: row.status,
+      scheduledFor: row.scheduled_for ? new Date(row.scheduled_for) : null,
+      lockedAt: row.locked_at ? new Date(row.locked_at) : null,
+      lockedBy: row.locked_by,
+      startedAt: row.started_at ? new Date(row.started_at) : null,
+      finishedAt: row.finished_at ? new Date(row.finished_at) : null,
+      heartbeatAt: row.heartbeat_at ? new Date(row.heartbeat_at) : null,
+      attempts: row.attempts,
+      maxAttempts: row.max_attempts,
+      nextRetryAt: row.next_retry_at ? new Date(row.next_retry_at) : null,
+      lastError: row.last_error,
+      sourceResults: row.source_results || [],
+      reportId: row.report_id,
+      runId: row.run_id,
+      durationMs: row.duration_ms,
+      createdAt: row.created_at ? new Date(row.created_at) : null,
+      updatedAt: row.updated_at ? new Date(row.updated_at) : null,
+    })) as SourceScrollingJob[];
   }
 
   async updateJobHeartbeat(jobId: number): Promise<void> {
