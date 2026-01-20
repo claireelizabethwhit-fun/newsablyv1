@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { Newspaper, Eye, EyeOff, CheckCircle2, XCircle } from 'lucide-react';
+import { Newspaper, Eye, EyeOff, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 
 interface ResetPasswordScreenProps {
   token: string;
   onSuccess: () => void;
   onBackToLogin: () => void;
 }
+
+type TokenStatus = 'validating' | 'valid' | 'invalid' | 'used' | 'expired' | 'error';
 
 export function ResetPasswordScreen({ token, onSuccess, onBackToLogin }: ResetPasswordScreenProps) {
   const [password, setPassword] = useState('');
@@ -17,9 +19,37 @@ export function ResetPasswordScreen({ token, onSuccess, onBackToLogin }: ResetPa
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [tokenStatus, setTokenStatus] = useState<TokenStatus>('validating');
+
+  useEffect(() => {
+    const validateToken = async () => {
+      try {
+        const response = await fetch(`/api/auth/validate-reset-token?token=${encodeURIComponent(token)}`, {
+          credentials: 'include',
+        });
+        
+        const data = await response.json();
+        
+        if (data.valid) {
+          setTokenStatus('valid');
+        } else {
+          setTokenStatus(data.reason === 'used' ? 'used' : data.reason === 'expired' ? 'expired' : 'invalid');
+        }
+      } catch (err) {
+        setTokenStatus('error');
+      }
+    };
+    
+    validateToken();
+  }, [token]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (tokenStatus !== 'valid') {
+      setError('This reset link is no longer valid');
+      return;
+    }
     
     if (password !== confirmPassword) {
       setError('Passwords do not match');
@@ -58,6 +88,24 @@ export function ResetPasswordScreen({ token, onSuccess, onBackToLogin }: ResetPa
 
   const canSubmit = password.length >= 6 && confirmPassword.length >= 1;
 
+  const getTitle = () => {
+    if (success) return 'Password Reset';
+    if (tokenStatus === 'validating') return 'Verifying Link...';
+    if (tokenStatus === 'used') return 'Link Already Used';
+    if (tokenStatus === 'expired') return 'Link Expired';
+    if (tokenStatus === 'invalid' || tokenStatus === 'error') return 'Invalid Link';
+    return 'Create New Password';
+  };
+
+  const getSubtitle = () => {
+    if (success) return 'Your password has been updated';
+    if (tokenStatus === 'validating') return 'Please wait while we verify your reset link';
+    if (tokenStatus === 'used') return 'This password reset link has already been used';
+    if (tokenStatus === 'expired') return 'This password reset link has expired';
+    if (tokenStatus === 'invalid' || tokenStatus === 'error') return 'This password reset link is invalid';
+    return 'Enter your new password below';
+  };
+
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex flex-col">
       <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-cyan-100/40 to-transparent rounded-full blur-3xl" />
@@ -67,20 +115,45 @@ export function ResetPasswordScreen({ token, onSuccess, onBackToLogin }: ResetPa
         <div className="w-full max-w-md space-y-8 animate-fadeIn">
           <div className="text-center space-y-6">
             <div className="w-20 h-20 bg-[#1F6FEB] rounded-3xl flex items-center justify-center shadow-lg shadow-[#1F6FEB]/30 mx-auto">
-              <Newspaper className="w-10 h-10 text-white" />
+              {tokenStatus === 'validating' ? (
+                <Loader2 className="w-10 h-10 text-white animate-spin" />
+              ) : (
+                <Newspaper className="w-10 h-10 text-white" />
+              )}
             </div>
             
             <div className="space-y-2">
               <h1 className="text-[#0F172A] font-semibold" style={{ fontSize: '36px', lineHeight: '1.2' }}>
-                {success ? 'Password Reset' : 'Create New Password'}
+                {getTitle()}
               </h1>
               <p className="text-[#64748B] text-lg">
-                {success ? 'Your password has been updated' : 'Enter your new password below'}
+                {getSubtitle()}
               </p>
             </div>
           </div>
 
-          {success ? (
+          {tokenStatus === 'validating' ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="w-8 h-8 text-[#1F6FEB] animate-spin" />
+            </div>
+          ) : (tokenStatus === 'used' || tokenStatus === 'expired' || tokenStatus === 'invalid' || tokenStatus === 'error') ? (
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-center space-y-4">
+              <XCircle className="w-12 h-12 text-red-500 mx-auto" />
+              <div>
+                <p className="text-red-700 text-sm">
+                  {tokenStatus === 'used' && 'This link has already been used to reset a password. Each link can only be used once.'}
+                  {tokenStatus === 'expired' && 'This link has expired. Password reset links are only valid for 1 hour.'}
+                  {(tokenStatus === 'invalid' || tokenStatus === 'error') && 'We couldn\'t verify this password reset link. It may be incorrect or corrupted.'}
+                </p>
+              </div>
+              <Button
+                onClick={onBackToLogin}
+                className="w-full h-14 bg-[#1F6FEB] hover:bg-[#1a5fd4] text-white rounded-2xl text-lg font-medium shadow-lg shadow-[#1F6FEB]/30 transition-all"
+              >
+                Request New Reset Link
+              </Button>
+            </div>
+          ) : success ? (
             <div className="bg-green-50 border border-green-200 rounded-2xl p-6 text-center space-y-4">
               <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto" />
               <div>

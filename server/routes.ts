@@ -739,16 +739,86 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Validate reset token (GET) - called when page loads to check token validity
+  // This prevents email scanners from triggering the actual reset
+  app.get("/api/auth/validate-reset-token", async (req, res) => {
+    try {
+      const token = req.query.token as string;
+      const requestId = crypto.randomBytes(4).toString('hex');
+      
+      console.log(`[RESET-VALIDATE ${requestId}] Token validation request`, {
+        timestamp: new Date().toISOString(),
+        hasToken: !!token,
+        tokenPrefix: token ? token.substring(0, 8) + '...' : 'none',
+        ip: req.ip || req.headers['x-forwarded-for'] || 'unknown',
+        userAgent: req.headers['user-agent']?.substring(0, 100) || 'none',
+      });
+      
+      if (!token) {
+        console.log(`[RESET-VALIDATE ${requestId}] No token provided`);
+        return res.status(400).json({ valid: false, reason: "no_token" });
+      }
+      
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+      const resetToken = await storage.getPasswordResetTokenByHash(tokenHash);
+      
+      if (!resetToken) {
+        console.log(`[RESET-VALIDATE ${requestId}] Token not found in database`);
+        return res.status(400).json({ valid: false, reason: "invalid" });
+      }
+      
+      console.log(`[RESET-VALIDATE ${requestId}] Token found`, {
+        tokenId: resetToken.id,
+        userId: resetToken.userId,
+        createdAt: resetToken.createdAt?.toISOString(),
+        expiresAt: resetToken.expiresAt?.toISOString(),
+        usedAt: resetToken.usedAt?.toISOString() || 'never',
+      });
+      
+      if (resetToken.usedAt) {
+        console.log(`[RESET-VALIDATE ${requestId}] Token already used at ${resetToken.usedAt.toISOString()}`);
+        return res.status(400).json({ valid: false, reason: "used" });
+      }
+      
+      if (new Date() > resetToken.expiresAt) {
+        console.log(`[RESET-VALIDATE ${requestId}] Token expired at ${resetToken.expiresAt.toISOString()}`);
+        return res.status(400).json({ valid: false, reason: "expired" });
+      }
+      
+      console.log(`[RESET-VALIDATE ${requestId}] Token is valid`);
+      res.json({ valid: true });
+    } catch (error) {
+      console.error("[RESET-VALIDATE] Error:", error);
+      res.status(500).json({ valid: false, reason: "error" });
+    }
+  });
+
   // Reset password - use token to set new password
   app.post("/api/auth/reset-password", async (req, res) => {
+    const requestId = crypto.randomBytes(4).toString('hex');
+    
     try {
       const { token, newPassword } = req.body;
       
+      console.log(`[RESET-PASSWORD ${requestId}] Password reset attempt`, {
+        timestamp: new Date().toISOString(),
+        hasToken: !!token,
+        tokenPrefix: token ? token.substring(0, 8) + '...' : 'none',
+        hasPassword: !!newPassword,
+        passwordLength: newPassword?.length || 0,
+        ip: req.ip || req.headers['x-forwarded-for'] || 'unknown',
+        userAgent: req.headers['user-agent']?.substring(0, 100) || 'none',
+        origin: req.headers['origin'] || 'none',
+        referer: req.headers['referer'] || 'none',
+      });
+      
       if (!token || !newPassword) {
+        console.log(`[RESET-PASSWORD ${requestId}] Missing required fields`);
         return res.status(400).json({ message: "Token and new password are required" });
       }
       
       if (newPassword.length < 6) {
+        console.log(`[RESET-PASSWORD ${requestId}] Password too short`);
         return res.status(400).json({ message: "Password must be at least 6 characters" });
       }
       
@@ -756,24 +826,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const resetToken = await storage.getPasswordResetTokenByHash(tokenHash);
       
       if (!resetToken) {
+        console.log(`[RESET-PASSWORD ${requestId}] Token not found in database`);
         return res.status(400).json({ message: "Invalid or expired reset link" });
       }
       
+      console.log(`[RESET-PASSWORD ${requestId}] Token found`, {
+        tokenId: resetToken.id,
+        userId: resetToken.userId,
+        createdAt: resetToken.createdAt?.toISOString(),
+        expiresAt: resetToken.expiresAt?.toISOString(),
+        usedAt: resetToken.usedAt?.toISOString() || 'never',
+      });
+      
       if (resetToken.usedAt) {
+        console.log(`[RESET-PASSWORD ${requestId}] TOKEN ALREADY USED - usedAt: ${resetToken.usedAt.toISOString()}`);
         return res.status(400).json({ message: "This reset link has already been used" });
       }
       
       if (new Date() > resetToken.expiresAt) {
+        console.log(`[RESET-PASSWORD ${requestId}] Token expired at ${resetToken.expiresAt.toISOString()}`);
         return res.status(400).json({ message: "This reset link has expired" });
       }
       
+      console.log(`[RESET-PASSWORD ${requestId}] Token valid, updating password...`);
       const newPasswordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
       await storage.updateUserPassword(resetToken.userId, newPasswordHash);
+      
+      console.log(`[RESET-PASSWORD ${requestId}] Password updated, marking token as used...`);
       await storage.markPasswordResetTokenUsed(resetToken.id);
       
+      console.log(`[RESET-PASSWORD ${requestId}] SUCCESS - Password reset complete`);
       res.json({ message: "Password has been reset successfully" });
     } catch (error) {
-      console.error("Error resetting password:", error);
+      console.error(`[RESET-PASSWORD ${requestId}] Error:`, error);
       res.status(500).json({ message: "Failed to reset password" });
     }
   });
