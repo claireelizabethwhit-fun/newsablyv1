@@ -71,20 +71,24 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
     }
   }, []);
 
+  // Track if we've handled onboarding to prevent fetch override
+  const [hasHandledOnboarding, setHasHandledOnboarding] = useState(false);
+
   // Handle onboarding completion - show the summaries detail view directly
   useEffect(() => {
-    if (onboardingReportId) {
+    if (onboardingReportId && !hasHandledOnboarding) {
       setCurrentReportId(onboardingReportId);
       setCurrentReportHasSummariesOnly(true);
       setShowInsightsDetail(true);
       setIsLoadingInitialReport(false);
+      setHasHandledOnboarding(true);
       onOnboardingViewed?.();
     }
-  }, [onboardingReportId, onOnboardingViewed]);
+  }, [onboardingReportId, hasHandledOnboarding, onOnboardingViewed]);
 
   // Fetch the most recent report on mount (skip if coming from onboarding)
   useEffect(() => {
-    if (onboardingReportId) return;
+    if (onboardingReportId || hasHandledOnboarding) return;
     
     const fetchMostRecentReport = async () => {
       try {
@@ -111,7 +115,7 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
       }
     };
     fetchMostRecentReport();
-  }, [onboardingReportId]);
+  }, [onboardingReportId, hasHandledOnboarding]);
 
   // Poll for new report after preferences update
   useEffect(() => {
