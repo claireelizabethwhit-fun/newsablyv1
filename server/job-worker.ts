@@ -6,7 +6,8 @@ import {
   discoverSourceEndpoints, 
   fetchFeedItems, 
   fetchArticle, 
-  storeArticleSummary 
+  storeArticleSummary,
+  fetchSitemapUrls
 } from "./tool-handlers";
 
 function generateUUID(): string {
@@ -217,8 +218,9 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
     
     // Step 1: Get feed URLs (use seed URLs if available, otherwise discover)
     let feedUrls = source.seed_rss_urls || [];
+    let sitemapUrls = source.seed_sitemap_urls || [];
     
-    if (feedUrls.length === 0 && source.homepage_url) {
+    if (feedUrls.length === 0 && sitemapUrls.length === 0 && source.homepage_url) {
       const discoverResult = await discoverSourceEndpoints({
         homepage_url: source.homepage_url,
         allowed_domains: source.allowed_domains,
@@ -226,19 +228,18 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
       });
       
       if (discoverResult.status_code === 200 && discoverResult.data) {
-        const discovered = discoverResult.data as { rss_feeds?: { url: string }[]; atom_feeds?: { url: string }[] };
-        feedUrls = [
-          ...(discovered.rss_feeds?.map(f => f.url) || []),
-          ...(discovered.atom_feeds?.map(f => f.url) || []),
-        ].slice(0, 5);
+        const discovered = discoverResult.data as { 
+          homepage_discovery?: { 
+            discovered_feeds?: string[];
+            discovered_sitemaps?: string[];
+          } 
+        };
+        feedUrls = discovered.homepage_discovery?.discovered_feeds?.slice(0, 5) || [];
+        sitemapUrls = discovered.homepage_discovery?.discovered_sitemaps?.slice(0, 3) || [];
       }
     }
     
-    if (feedUrls.length === 0) {
-      return { success: false, articlesProcessed: 0, error: "No RSS feeds found" };
-    }
-    
-    // Step 2: Fetch articles from feeds
+    // Step 2: Fetch articles from RSS feeds first
     const allArticles: Array<{ url: string; title: string; published_date?: string; description?: string }> = [];
     
     for (const feedUrl of feedUrls.slice(0, 3)) {
@@ -255,8 +256,69 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
       }
     }
     
+    // Step 2b: If no articles from RSS, try sitemaps as fallback
+    if (allArticles.length === 0 && sitemapUrls.length > 0) {
+      console.log(`[SITEMAP] RSS failed for ${source.name}, trying ${sitemapUrls.length} sitemaps`);
+      
+      for (const sitemapUrl of sitemapUrls.slice(0, 2)) {
+        const sitemapResult = await fetchSitemapUrls({
+          sitemap_url: sitemapUrl,
+          allowed_domains: source.allowed_domains,
+          time_window: { start_date: time_window.start_date, end_date: time_window.end_date },
+          max_urls: 20,
+        });
+        
+        if (sitemapResult.status_code === 200 && sitemapResult.data) {
+          const sitemapData = sitemapResult.data as { 
+            urls?: Array<{ url: string; title?: string; lastmod?: string }>;
+            is_index?: boolean;
+          };
+          
+          // If it's a sitemap index, fetch the first news sitemap
+          if (sitemapData.is_index && sitemapData.urls && sitemapData.urls.length > 0) {
+            const newsSitemap = sitemapData.urls[0];
+            console.log(`[SITEMAP] Following sitemap index to: ${newsSitemap.url}`);
+            
+            const nestedResult = await fetchSitemapUrls({
+              sitemap_url: newsSitemap.url,
+              allowed_domains: source.allowed_domains,
+              time_window: { start_date: time_window.start_date, end_date: time_window.end_date },
+              max_urls: 20,
+            });
+            
+            if (nestedResult.status_code === 200 && nestedResult.data) {
+              const nestedData = nestedResult.data as { urls?: Array<{ url: string; title?: string; lastmod?: string }> };
+              for (const item of nestedData.urls || []) {
+                allArticles.push({
+                  url: item.url,
+                  title: item.title || "",
+                  published_date: item.lastmod?.split("T")[0],
+                });
+              }
+            }
+          } else {
+            // Direct sitemap with article URLs
+            for (const item of sitemapData.urls || []) {
+              allArticles.push({
+                url: item.url,
+                title: item.title || "",
+                published_date: item.lastmod?.split("T")[0],
+              });
+            }
+          }
+        }
+      }
+      
+      if (allArticles.length > 0) {
+        console.log(`[SITEMAP] Found ${allArticles.length} articles from sitemaps for ${source.name}`);
+      }
+    }
+    
     if (allArticles.length === 0) {
-      return { success: false, articlesProcessed: 0, error: "No articles found in feeds" };
+      const errorMsg = feedUrls.length === 0 && sitemapUrls.length === 0 
+        ? "No RSS feeds or sitemaps configured" 
+        : "No articles found in feeds or sitemaps";
+      return { success: false, articlesProcessed: 0, error: errorMsg };
     }
     
     // Step 3: Fetch and summarize articles

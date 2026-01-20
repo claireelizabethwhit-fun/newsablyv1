@@ -702,8 +702,125 @@ export async function fetchArticle(params: FetchArticleParams): Promise<ToolResp
   }
 }
 
-export async function fetchSitemapUrls(params: { sitemap_url?: string; limit?: number }): Promise<ToolResponse> {
-  return createResponse(501, [], [], ["Sitemap fetching not yet implemented - Phase 2"], []);
+export interface FetchSitemapUrlsParams {
+  sitemap_url: string;
+  allowed_domains?: string[];
+  time_window?: {
+    start_date?: string;
+    end_date?: string;
+  };
+  max_urls?: number;
+  timeout_ms?: number;
+}
+
+export async function fetchSitemapUrls(params: FetchSitemapUrlsParams | { sitemap_url?: string; limit?: number }): Promise<ToolResponse> {
+  const startTime = Date.now();
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const notes: string[] = [];
+
+  try {
+    const sitemap_url = (params as FetchSitemapUrlsParams).sitemap_url;
+    const allowed_domains = (params as FetchSitemapUrlsParams).allowed_domains || [];
+    const time_window = (params as FetchSitemapUrlsParams).time_window;
+    const max_urls = (params as FetchSitemapUrlsParams).max_urls || 50;
+    const timeout_ms = (params as FetchSitemapUrlsParams).timeout_ms || DEFAULTS.TIMEOUT_MS;
+
+    if (!sitemap_url) {
+      errors.push("sitemap_url is required");
+      return createResponse(400, { urls: [], count: 0 }, warnings, errors, notes);
+    }
+
+    notes.push(`Fetching sitemap: ${sitemap_url}`);
+
+    const result = await safeFetch(sitemap_url, {
+      timeoutMs: timeout_ms,
+      allowedDomains: allowed_domains.length > 0 ? allowed_domains : undefined,
+    });
+
+    if (!result.ok) {
+      errors.push(result.error || `HTTP ${result.status}`);
+      logToolCall("fetch_sitemap_urls", params, { status_code: result.status || 500, duration_ms: Date.now() - startTime });
+      return createResponse(result.status || 500, { urls: [], count: 0 }, warnings, errors, notes);
+    }
+
+    const text = result.text || "";
+    const urls: Array<{ url: string; lastmod?: string; title?: string }> = [];
+
+    const isSitemapIndex = text.includes("<sitemapindex");
+    
+    const decodeXmlEntities = (str: string): string => {
+      return str
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'");
+    };
+    
+    if (isSitemapIndex) {
+      const sitemapMatches = text.matchAll(/<sitemap>[\s\S]*?<loc>([^<]+)<\/loc>[\s\S]*?<\/sitemap>/gi);
+      for (const match of sitemapMatches) {
+        const loc = decodeXmlEntities(match[1].trim());
+        if (loc.includes("news") || loc.includes("article")) {
+          urls.push({ url: loc });
+        }
+      }
+      
+      if (urls.length === 0) {
+        const allSitemaps = text.matchAll(/<loc>([^<]+)<\/loc>/gi);
+        for (const match of allSitemaps) {
+          urls.push({ url: decodeXmlEntities(match[1].trim()) });
+        }
+      }
+      
+      notes.push(`Found sitemap index with ${urls.length} sub-sitemaps`);
+    } else {
+      const urlMatches = text.matchAll(/<url>[\s\S]*?<loc>([^<]+)<\/loc>[\s\S]*?(?:<lastmod>([^<]+)<\/lastmod>)?[\s\S]*?(?:<news:title>([^<]+)<\/news:title>)?[\s\S]*?<\/url>/gi);
+      
+      for (const match of urlMatches) {
+        const loc = decodeXmlEntities(match[1].trim());
+        const lastmod = match[2]?.trim();
+        const title = match[3] ? decodeXmlEntities(match[3].trim()) : undefined;
+        
+        if (time_window?.start_date && time_window?.end_date && lastmod) {
+          const dateStr = lastmod.split("T")[0];
+          if (dateStr < time_window.start_date || dateStr > time_window.end_date) {
+            continue;
+          }
+        }
+        
+        if (allowed_domains.length > 0 && !isDomainAllowed(loc, allowed_domains)) {
+          continue;
+        }
+        
+        urls.push({ url: loc, lastmod, title });
+      }
+      
+      notes.push(`Parsed ${urls.length} URLs from sitemap`);
+    }
+
+    const cappedUrls = urls.slice(0, max_urls);
+    if (urls.length > max_urls) {
+      notes.push(`Capped URLs from ${urls.length} to ${max_urls}`);
+    }
+
+    logToolCall("fetch_sitemap_urls", params, { status_code: 200, duration_ms: Date.now() - startTime, itemCount: cappedUrls.length });
+
+    return createResponse(200, {
+      sitemap_url,
+      is_index: isSitemapIndex,
+      urls: cappedUrls,
+      count: cappedUrls.length,
+      total_found: urls.length,
+    }, warnings, errors, notes);
+
+  } catch (error) {
+    console.error("Error in fetchSitemapUrls:", error);
+    errors.push((error as Error).message);
+    logToolCall("fetch_sitemap_urls", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
+    return createResponse(500, { urls: [], count: 0 }, warnings, errors, notes);
+  }
 }
 
 export async function discoverHomepageArticles(params: { homepage_url?: string; selectors?: string }): Promise<ToolResponse> {
