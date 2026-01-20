@@ -258,6 +258,14 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
     setShowPreferencesFlow(false);
   };
 
+  // Handle tab change - clear insights detail when switching to previous reports
+  const handleTabChange = (value: string) => {
+    setActiveTab(value);
+    if (value === 'previous') {
+      setShowInsightsDetail(false);
+    }
+  };
+
   // Show preferences update flow if active
   if (showPreferencesFlow) {
     return (
@@ -353,7 +361,7 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
 
       {/* Tab Navigation */}
       <div className="bg-white px-5 lg:px-6 py-4">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
           <TabsList className="w-full h-auto bg-[#F8FAFC] p-1.5 rounded-[16px] border-0">
             <TabsTrigger 
               value="current" 
