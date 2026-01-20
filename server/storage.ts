@@ -516,6 +516,9 @@ export class DatabaseStorage implements IStorage {
       const reportIds = userReports.map(r => r.id);
 
       if (reportIds.length > 0) {
+        // Delete article summaries by reportId first (these may have NULL sourceRunId)
+        await tx.delete(articleSummaries).where(inArray(articleSummaries.reportId, reportIds));
+        
         // Get all report runs for these reports
         const userReportRuns = await tx.select({ id: reportRuns.id }).from(reportRuns).where(inArray(reportRuns.reportId, reportIds));
         const reportRunIds = userReportRuns.map(rr => rr.id);
@@ -528,7 +531,7 @@ export class DatabaseStorage implements IStorage {
           if (sourceRunIds.length > 0) {
             // Delete tool calls (depends on source runs)
             await tx.delete(toolCalls).where(inArray(toolCalls.sourceRunId, sourceRunIds));
-            // Delete article summaries (depends on source runs)
+            // Delete any remaining article summaries by sourceRunId (legacy data)
             await tx.delete(articleSummaries).where(inArray(articleSummaries.sourceRunId, sourceRunIds));
           }
 
