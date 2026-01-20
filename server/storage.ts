@@ -324,14 +324,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getArticleSummariesByReport(reportId: number, topicFilter?: string): Promise<ArticleSummary[]> {
-    const runs = await this.getReportRunsByReport(reportId);
-    if (runs.length === 0) return [];
-    
-    const results: ArticleSummary[] = [];
-    for (const run of runs) {
-      const summaries = await this.getArticleSummariesByReportRun(run.id);
-      results.push(...summaries);
-    }
+    // Query directly by report_id instead of traversing through source_runs
+    // This handles both cases: summaries with source_run_id set and those without
+    const results = await db.select().from(articleSummaries).where(eq(articleSummaries.reportId, reportId));
     
     if (topicFilter) {
       const normalizedFilter = topicFilter.trim().toLowerCase();
