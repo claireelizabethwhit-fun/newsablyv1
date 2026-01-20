@@ -46,6 +46,8 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   const [showManageReportsModal, setShowManageReportsModal] = useState(false);
   const [showPreferencesFlow, setShowPreferencesFlow] = useState(false);
   const [currentReportHasSummariesOnly, setCurrentReportHasSummariesOnly] = useState(false);
+  const [isGeneratingNewReport, setIsGeneratingNewReport] = useState(false);
+  const [lastReportIdBeforeUpdate, setLastReportIdBeforeUpdate] = useState<number | null>(null);
 
   // Check if notification bell should be shown (not permanently dismissed or within 30-day snooze)
   useEffect(() => {
@@ -95,6 +97,55 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
     };
     fetchMostRecentReport();
   }, []);
+
+  // Poll for new report after preferences update
+  useEffect(() => {
+    if (!isGeneratingNewReport) return;
+    
+    const pollInterval = setInterval(async () => {
+      try {
+        const response = await fetch('/api/reports/with-outputs', {
+          credentials: 'include'
+        });
+        if (response.ok) {
+          const reports = await response.json();
+          if (reports.length > 0) {
+            const mostRecentReport = reports[0];
+            // Check if we have a NEW report (different ID from before update, or any report if there was none)
+            if (lastReportIdBeforeUpdate === null || mostRecentReport.id !== lastReportIdBeforeUpdate) {
+              // New report found! Stop polling and show it
+              setIsGeneratingNewReport(false);
+              setLastReportIdBeforeUpdate(null);
+              setCurrentReportId(mostRecentReport.id);
+              setActiveTab('current');
+              
+              // Show the InsightsDetailView if it only has summaries (no insights yet)
+              if (mostRecentReport.hasSummariesOnly) {
+                setCurrentReportHasSummariesOnly(true);
+                setShowInsightsDetail(true);
+              } else {
+                setCurrentReportHasSummariesOnly(false);
+                setShowInsightsDetail(false);
+              }
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Failed to poll for new report:', error);
+      }
+    }, 5000); // Poll every 5 seconds
+    
+    // Stop polling after 5 minutes max
+    const timeout = setTimeout(() => {
+      setIsGeneratingNewReport(false);
+      setLastReportIdBeforeUpdate(null);
+    }, 300000);
+    
+    return () => {
+      clearInterval(pollInterval);
+      clearTimeout(timeout);
+    };
+  }, [isGeneratingNewReport, lastReportIdBeforeUpdate]);
 
   // Handle navigation to insights detail view
   const handleViewInsights = (reportId: number, topicFilter?: string) => {
@@ -190,9 +241,16 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
     setShowManageReportsModal(true);
   };
 
-  // Handle preferences update complete
+  // Handle preferences update complete - start polling for new report
   const handlePreferencesComplete = () => {
+    // Save the current report ID so we can detect when a new one appears
+    setLastReportIdBeforeUpdate(currentReportId);
+    setIsGeneratingNewReport(true);
     setShowPreferencesFlow(false);
+    // Ensure user sees the loading state on the current tab
+    setActiveTab('current');
+    setShowInsightsDetail(false);
+    setShowManageAccount(false);
   };
 
   // Handle preferences update cancel
@@ -336,6 +394,14 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
               isLoadingInitialReport ? (
                 <div className="flex items-center justify-center min-h-[300px]">
                   <div className="w-8 h-8 border-4 border-[#1F6FEB] border-t-transparent rounded-full animate-spin"></div>
+                </div>
+              ) : isGeneratingNewReport ? (
+                <div className="flex flex-col items-center justify-center min-h-[300px] text-[#64748B]">
+                  <div className="w-12 h-12 border-4 border-[#1F6FEB] border-t-transparent rounded-full animate-spin mb-4"></div>
+                  <p className="text-lg font-medium text-[#0F172A]">Generating your new report...</p>
+                  <p className="text-sm mt-2 text-center max-w-md">
+                    We're scanning news sources based on your updated preferences. This usually takes a minute or two.
+                  </p>
                 </div>
               ) : currentReportId ? (
                 <CurrentReportView 
