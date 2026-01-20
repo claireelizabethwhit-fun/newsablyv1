@@ -178,6 +178,7 @@ export default function App() {
   };
 
   const handleComplete = (reportId: number | null) => {
+    console.log('[APP] handleComplete called with reportId:', reportId);
     setOnboardingReportId(reportId);
     setCurrentStep('complete');
   };

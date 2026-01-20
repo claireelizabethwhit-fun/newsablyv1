@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { OnboardingLayout } from './OnboardingLayout';
 import { Progress } from './ui/progress';
 import { Zap } from 'lucide-react';
@@ -28,49 +28,37 @@ export function LoadingScreen({ onComplete }: LoadingScreenProps) {
   const [reportId, setReportId] = useState<number | null>(null);
   const [showNotification, setShowNotification] = useState(false);
   const [isPolling, setIsPolling] = useState(true);
-
-  const pollArticleCount = useCallback(async () => {
-    try {
-      const response = await fetch('/api/onboarding/article-count', {
-        credentials: 'include'
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setArticleCount(data.count);
-        setReportId(data.reportId);
-        return data.count;
-      }
-    } catch (error) {
-      console.error('Error polling article count:', error);
-    }
-    return 0;
-  }, []);
+  
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const hasTriggeredRef = useRef(false);
 
   useEffect(() => {
-    if (!isPolling) return;
-
-    let timeoutId: number | undefined;
-    let isCancelled = false;
+    if (!isPolling || hasTriggeredRef.current) return;
 
     const poll = async () => {
+      if (hasTriggeredRef.current) return;
+      
       try {
         const response = await fetch('/api/onboarding/article-count', {
           credentials: 'include'
         });
-        if (response.ok && !isCancelled) {
+        if (response.ok) {
           const data = await response.json();
+          console.log('[LOADING] Article count:', data.count, 'Report ID:', data.reportId);
           setArticleCount(data.count);
           setReportId(data.reportId);
           
-          if (data.count >= MIN_ARTICLES_REQUIRED) {
+          if (data.count >= MIN_ARTICLES_REQUIRED && !hasTriggeredRef.current) {
+            console.log('[LOADING] Threshold met! Showing notification...');
+            hasTriggeredRef.current = true;
             setIsPolling(false);
             setProgress(100);
             setShowNotification(true);
             
-            timeoutId = window.setTimeout(() => {
-              if (!isCancelled) {
-                onComplete(data.reportId);
-              }
+            window.setTimeout(() => {
+              console.log('[LOADING] Timeout fired, calling onComplete with reportId:', data.reportId);
+              onCompleteRef.current(data.reportId);
             }, NOTIFICATION_DISPLAY_MS);
           }
         }
@@ -83,13 +71,9 @@ export function LoadingScreen({ onComplete }: LoadingScreenProps) {
     const pollInterval = setInterval(poll, POLL_INTERVAL_MS);
 
     return () => {
-      isCancelled = true;
       clearInterval(pollInterval);
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
     };
-  }, [isPolling, onComplete]);
+  }, [isPolling]);
 
   useEffect(() => {
     if (showNotification) return;

@@ -76,7 +76,9 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
 
   // Handle onboarding completion - show the summaries detail view directly
   useEffect(() => {
+    console.log('[REPORT] onboardingReportId:', onboardingReportId, 'hasHandledOnboarding:', hasHandledOnboarding);
     if (onboardingReportId && !hasHandledOnboarding) {
+      console.log('[REPORT] Setting up onboarding view for report:', onboardingReportId);
       setCurrentReportId(onboardingReportId);
       setCurrentReportHasSummariesOnly(true);
       setShowInsightsDetail(true);
