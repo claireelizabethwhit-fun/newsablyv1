@@ -39,6 +39,18 @@ The schema follows a multi-tenant news aggregation pattern:
 - **Reports**: User-requested reports with associated runs and article summaries
 - **Agent/Tool Calls**: Audit logging for AI agent operations
 
+### Onboarding UX Flow
+After account creation, the app shows a celebratory loading experience:
+1. **Progress bar screen** - Shows rotating insights while polling `/api/onboarding/article-count`
+2. **Polling** - Checks every 2 seconds until at least 3 articles are summarized
+3. **"You've got news!" notification** - NewsyExcited mascot floats in with celebration animation
+4. **Auto-redirect** - After 2.5 seconds, navigates directly to article summaries view
+
+**Key Files:**
+- `src/components/LoadingScreen.tsx` - Polling logic and notification display
+- `src/components/NewsyMascot.tsx` - NewsyExcited SVG mascot component
+- `GET /api/onboarding/article-count` - Returns article count for latest report
+
 ### AI Agents Architecture
 The app uses two OpenAI-powered agents:
 - **source_scrolling agent**: Scrapes configured news sources (RSS/sitemaps), fetches articles, and generates summaries. Outputs to `article_summaries` table.
