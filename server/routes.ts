@@ -323,6 +323,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get article count for user's latest report (for onboarding polling)
+  app.get("/api/onboarding/article-count", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const reports = await storage.getReportsByUser(userId);
+      if (reports.length === 0) {
+        return res.json({ count: 0, reportId: null });
+      }
+      
+      // Get latest report
+      const latestReport = reports[0];
+      const count = await storage.getArticleSummaryCountByReport(latestReport.id);
+      
+      res.json({ count, reportId: latestReport.id });
+    } catch (error) {
+      console.error("Error fetching article count:", error);
+      res.status(500).json({ message: "Failed to fetch article count" });
+    }
+  });
+
   // Get single report (only if owned by current user)
   app.get("/api/report/:id", isAuthenticated, async (req, res) => {
     try {

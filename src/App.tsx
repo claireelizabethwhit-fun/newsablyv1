@@ -30,6 +30,7 @@ export default function App() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [onboardingReportId, setOnboardingReportId] = useState<number | null>(null);
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -176,7 +177,8 @@ export default function App() {
     }
   };
 
-  const handleComplete = () => {
+  const handleComplete = (reportId: number | null) => {
+    setOnboardingReportId(reportId);
     setCurrentStep('complete');
   };
 
@@ -305,6 +307,10 @@ export default function App() {
   }
 
   return (
-    <ReportScreen onLogout={handleLogout} />
+    <ReportScreen 
+      onLogout={handleLogout} 
+      onboardingReportId={onboardingReportId}
+      onOnboardingViewed={() => setOnboardingReportId(null)}
+    />
   );
 }

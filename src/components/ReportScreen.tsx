@@ -29,9 +29,11 @@ import { Button } from './ui/button';
 
 interface ReportScreenProps {
   onLogout?: () => void;
+  onboardingReportId?: number | null;
+  onOnboardingViewed?: () => void;
 }
 
-export function ReportScreen({ onLogout }: ReportScreenProps) {
+export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed }: ReportScreenProps) {
   const [activeTab, setActiveTab] = useState('current');
   const [showInsightsDetail, setShowInsightsDetail] = useState(false);
   const [showManageAccount, setShowManageAccount] = useState(false);
@@ -69,8 +71,21 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
     }
   }, []);
 
-  // Fetch the most recent report on mount
+  // Handle onboarding completion - show the summaries detail view directly
   useEffect(() => {
+    if (onboardingReportId) {
+      setCurrentReportId(onboardingReportId);
+      setCurrentReportHasSummariesOnly(true);
+      setShowInsightsDetail(true);
+      setIsLoadingInitialReport(false);
+      onOnboardingViewed?.();
+    }
+  }, [onboardingReportId, onOnboardingViewed]);
+
+  // Fetch the most recent report on mount (skip if coming from onboarding)
+  useEffect(() => {
+    if (onboardingReportId) return;
+    
     const fetchMostRecentReport = async () => {
       try {
         const response = await fetch('/api/reports/with-outputs', {
@@ -96,7 +111,7 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
       }
     };
     fetchMostRecentReport();
-  }, []);
+  }, [onboardingReportId]);
 
   // Poll for new report after preferences update
   useEffect(() => {
