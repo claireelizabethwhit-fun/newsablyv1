@@ -128,15 +128,17 @@ export function InsightsDetailView({ reportId, topicFilter, onBack, onClearFilte
   return (
     <div className="px-4 lg:px-5 pt-6">
       <div className="mb-6">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onBack}
-          className="text-[#1F6FEB] hover:bg-[#1F6FEB]/10 -ml-2 mb-4"
-        >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Report
-        </Button>
+        {!isProcessingReport && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onBack}
+            className="text-[#1F6FEB] hover:bg-[#1F6FEB]/10 -ml-2 mb-4"
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back to Report
+          </Button>
+        )}
         
         <h2 className="text-[#0F172A] mb-2 text-[31px] font-medium">Detailed Insights</h2>
         <p className="text-[#64748B]">
