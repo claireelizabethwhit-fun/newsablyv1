@@ -395,7 +395,7 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
                 <div className="flex items-center justify-center min-h-[300px]">
                   <div className="w-8 h-8 border-4 border-[#1F6FEB] border-t-transparent rounded-full animate-spin"></div>
                 </div>
-              ) : isGeneratingNewReport ? (
+              ) : isGeneratingNewReport && (currentReportId === lastReportIdBeforeUpdate || currentReportId === null) ? (
                 <div className="flex flex-col items-center justify-center min-h-[300px] text-[#64748B]">
                   <div className="w-12 h-12 border-4 border-[#1F6FEB] border-t-transparent rounded-full animate-spin mb-4"></div>
                   <p className="text-lg font-medium text-[#0F172A]">Generating your new report...</p>
