@@ -7,10 +7,11 @@ interface PreviousReport {
   executiveSummary: string | null;
   keyTakeaways: string[];
   status: string;
+  hasSummariesOnly?: boolean;
 }
 
 interface PreviousReportsViewProps {
-  onSelectReport: (reportId: number) => void;
+  onSelectReport: (reportId: number, hasSummariesOnly?: boolean) => void;
   currentReportId?: number | null;
 }
 
@@ -120,7 +121,7 @@ export function PreviousReportsView({ onSelectReport, currentReportId }: Previou
                   ? 'border-[#1F6FEB] ring-2 ring-[#1F6FEB]/20' 
                   : 'border-[#E2E8F0] hover:border-[#1F6FEB] hover:shadow-md'
               }`}
-              onClick={() => onSelectReport(report.id)}
+              onClick={() => onSelectReport(report.id, report.hasSummariesOnly)}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3 flex-1 min-w-0">

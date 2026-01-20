@@ -231,9 +231,18 @@ export function ReportScreen({ onLogout }: ReportScreenProps) {
   };
 
   // Handle selecting a report from Previous Reports
-  const handleSelectReport = (reportId: number) => {
+  const handleSelectReport = (reportId: number, hasSummariesOnly?: boolean) => {
     setCurrentReportId(reportId);
     setActiveTab('current');
+    
+    // If the report only has summaries (no insights yet), show the InsightsDetailView
+    if (hasSummariesOnly) {
+      setCurrentReportHasSummariesOnly(true);
+      setShowInsightsDetail(true);
+    } else {
+      setCurrentReportHasSummariesOnly(false);
+      setShowInsightsDetail(false);
+    }
   };
 
   // Handle Manage Reports click
