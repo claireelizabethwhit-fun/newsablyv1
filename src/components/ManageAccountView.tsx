@@ -92,25 +92,39 @@ export function ManageAccountView({ onBack, scrollToEmailSection, onEmailEnabled
     setShowDeleteDialog2(true);
   };
 
-  const handleDeleteAccountConfirm = async () => {
+  const handleDeleteAccountConfirm = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    
+    console.log('[DELETE-ACCOUNT] Starting delete request...');
     setDeletingAccount(true);
+    
     try {
+      console.log('[DELETE-ACCOUNT] Sending DELETE /api/account request...');
       const response = await fetch('/api/account', {
         method: 'DELETE',
         credentials: 'include',
       });
       
+      console.log('[DELETE-ACCOUNT] Response received:', {
+        status: response.status,
+        ok: response.ok,
+      });
+      
       if (response.ok) {
+        console.log('[DELETE-ACCOUNT] Success - closing dialog and logging out');
         toast.success('Your account has been deleted.');
         setShowDeleteDialog2(false);
+        setDeletingAccount(false);
         onLogout?.();
       } else {
         const data = await response.json();
+        console.error('[DELETE-ACCOUNT] Server error:', data);
         toast.error(data.message || 'Failed to delete account');
+        setDeletingAccount(false);
       }
     } catch (error) {
-      toast.error('An error occurred while deleting your account.');
-    } finally {
+      console.error('[DELETE-ACCOUNT] Network/fetch error:', error);
+      toast.error('An error occurred while deleting your account. Please try again.');
       setDeletingAccount(false);
     }
   };

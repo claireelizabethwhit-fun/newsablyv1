@@ -676,24 +676,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Delete account - permanently delete user and all associated data
   app.delete("/api/account", isAuthenticated, async (req, res) => {
+    const requestId = crypto.randomBytes(4).toString('hex');
+    
     try {
       const userId = getCurrentUserId(req);
+      
+      console.log(`[DELETE-ACCOUNT ${requestId}] Delete request received`, {
+        timestamp: new Date().toISOString(),
+        userId,
+        ip: req.ip || req.headers['x-forwarded-for'] || 'unknown',
+        userAgent: req.headers['user-agent']?.substring(0, 100) || 'none',
+      });
+      
       if (!userId) {
+        console.log(`[DELETE-ACCOUNT ${requestId}] No userId found - not authenticated`);
         return res.status(401).json({ message: "Not authenticated" });
       }
 
+      console.log(`[DELETE-ACCOUNT ${requestId}] Starting account deletion for userId: ${userId}`);
       await storage.deleteUserAccount(userId);
+      console.log(`[DELETE-ACCOUNT ${requestId}] Account data deleted successfully`);
 
       // Destroy session
       req.session.destroy((err) => {
         if (err) {
-          console.error("Error destroying session after account deletion:", err);
+          console.error(`[DELETE-ACCOUNT ${requestId}] Error destroying session:`, err);
+        } else {
+          console.log(`[DELETE-ACCOUNT ${requestId}] Session destroyed`);
         }
         res.clearCookie('connect.sid');
+        console.log(`[DELETE-ACCOUNT ${requestId}] Cookie cleared, sending response`);
         res.json({ message: "Account deleted successfully" });
       });
     } catch (error) {
-      console.error("Error deleting account:", error);
+      console.error(`[DELETE-ACCOUNT ${requestId}] Error deleting account:`, error);
       res.status(500).json({ message: "Failed to delete account" });
     }
   });
