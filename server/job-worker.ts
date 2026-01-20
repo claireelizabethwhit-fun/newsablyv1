@@ -159,19 +159,27 @@ async function summarizeArticle(
     throw new Error("OPENAI_API_KEY not configured");
   }
 
+  console.log(`[OPENAI] Calling API for article: ${title.slice(0, 50)}...`);
+  
   await openAISemaphore.acquire();
   
   try {
-    // the newest OpenAI model is "gpt-5" which was released August 7, 2025. do not change this unless explicitly requested by the user
-    const response = await fetch("https://api.openai.com/v1/responses", {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "gpt-5",
-        input: `Summarize this article for a product manager in the ${profile.industry_definition} industry.
+        model: "gpt-4o",
+        messages: [
+          {
+            role: "system",
+            content: `You are a news analyst helping product managers stay informed. Summarize articles concisely, highlighting key insights relevant to the ${profile.industry_definition} industry.`
+          },
+          {
+            role: "user",
+            content: `Summarize this article for a product manager.
 Focus on aspects relevant to these topics: ${profile.subtopics.join(", ") || "general industry trends"}.
 
 Title: ${title}
@@ -179,17 +187,23 @@ Title: ${title}
 Article:
 ${articleText.slice(0, 4000)}
 
-Provide a 2-3 sentence summary highlighting key insights and implications for product managers.`,
+Provide a 2-3 sentence summary highlighting key insights and implications for product managers.`
+          }
+        ],
+        max_tokens: 300,
+        temperature: 0.3,
       }),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
+      console.error(`[OPENAI] API error: ${response.status} - ${errorText}`);
       throw new Error(`OpenAI API error: ${response.status} - ${errorText}`);
     }
 
     const result = await response.json();
-    const output = result.output?.[0]?.content?.[0]?.text || result.output?.[0]?.text || "Summary unavailable";
+    const output = result.choices?.[0]?.message?.content || "Summary unavailable";
+    console.log(`[OPENAI] Success: ${output.slice(0, 100)}...`);
     return output;
   } finally {
     openAISemaphore.release();
@@ -225,7 +239,7 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
     }
     
     // Step 2: Fetch articles from feeds
-    const allArticles: Array<{ url: string; title: string; published_date?: string }> = [];
+    const allArticles: Array<{ url: string; title: string; published_date?: string; description?: string }> = [];
     
     for (const feedUrl of feedUrls.slice(0, 3)) {
       const feedResult = await fetchFeedItems({
@@ -236,7 +250,7 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
       });
       
       if (feedResult.status_code === 200 && feedResult.data) {
-        const feedData = feedResult.data as { items?: Array<{ url: string; title: string; published_date?: string }> };
+        const feedData = feedResult.data as { items?: Array<{ url: string; title: string; published_date?: string; description?: string }> };
         allArticles.push(...(feedData.items || []));
       }
     }
@@ -247,32 +261,49 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
     
     // Step 3: Fetch and summarize articles
     const articlesToProcess = allArticles.slice(0, constraints.max_articles_to_summarize);
+    console.log(`[SUMMARIZE] Processing ${articlesToProcess.length} articles from ${source.name}`);
     
     for (const article of articlesToProcess) {
       try {
-        // Fetch article content
+        let text = "";
+        let fetchedTitle = "";
+        let contentSource = "page";
+        
+        // Try to fetch article content from the page
         const articleResult = await fetchArticle({
           url: article.url,
           allowed_domains: source.allowed_domains,
           max_chars: constraints.max_article_chars,
         });
         
-        if (articleResult.status_code !== 200 || !articleResult.data) {
+        if (articleResult.status_code === 200 && articleResult.data) {
+          const articleData = articleResult.data as { text?: string; title?: string; published_date?: string };
+          text = articleData.text || "";
+          fetchedTitle = articleData.title || "";
+        }
+        
+        // If page fetch failed or returned empty, use RSS description as fallback
+        if (text.length < 100 && article.description && article.description.length >= 50) {
+          text = article.description;
+          contentSource = "rss";
+          console.log(`[SUMMARIZE] Using RSS description for ${article.title} (${text.length} chars)`);
+        }
+        
+        if (text.length < 50) {
+          console.log(`[SUMMARIZE] Skipping ${article.url}: insufficient content (${text.length} chars)`);
           continue;
         }
         
-        const articleData = articleResult.data as { text?: string; title?: string; published_date?: string };
-        const text = articleData.text || "";
-        
-        if (text.length < 100) {
-          continue;
-        }
+        const titleToUse = article.title || fetchedTitle || "Untitled";
+        console.log(`[SUMMARIZE] Generating summary for: ${titleToUse} (${text.length} chars from ${contentSource})`);
         
         // Generate summary using OpenAI
-        const summary = await summarizeArticle(text, article.title || articleData.title || "", profile);
+        const summary = await summarizeArticle(text, titleToUse, profile);
+        
+        console.log(`[SUMMARIZE] Got summary (${summary.length} chars), storing...`);
         
         // Store the summary
-        await storeArticleSummary({
+        const storeResult = await storeArticleSummary({
           request_context: {
             report_id: String(request_context.report_id),
             run_id: String(request_context.run_id),
@@ -280,17 +311,21 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
           source: { name: source.name },
           article: {
             url: article.url,
-            title: article.title || articleData.title || "Untitled",
+            title: titleToUse,
             summary,
-            published_at: article.published_date || articleData.published_date,
+            published_at: article.published_date,
           },
         });
         
+        console.log(`[SUMMARIZE] Store result:`, storeResult.status_code);
+        
         articlesProcessed++;
       } catch (articleError) {
-        console.error(`[WORKER] Error processing article ${article.url}:`, articleError);
+        console.error(`[SUMMARIZE] Error processing article ${article.url}:`, articleError);
       }
     }
+    
+    console.log(`[SUMMARIZE] Completed ${source.name}: ${articlesProcessed} articles summarized`);
     
     return { success: true, articlesProcessed };
   } catch (error) {
@@ -431,6 +466,8 @@ let workerInterval: ReturnType<typeof setInterval> | null = null;
 
 async function workerTick(workerId: string): Promise<void> {
   try {
+    console.log(`[WORKER ${workerId}] Polling for jobs...`);
+    
     const stuckCount = await storage.cleanupStuckJobs(WORKER_CONFIG.STUCK_JOB_THRESHOLD_MINUTES);
     if (stuckCount > 0) {
       console.log(`[WORKER ${workerId}] Cleaned up ${stuckCount} stuck jobs`);
@@ -439,6 +476,7 @@ async function workerTick(workerId: string): Promise<void> {
     let jobs: SourceScrollingJob[] = [];
     try {
       jobs = await storage.claimJobs(workerId, WORKER_CONFIG.JOBS_PER_TICK);
+      console.log(`[WORKER ${workerId}] claimJobs returned ${jobs.length} jobs`);
     } catch (claimError) {
       console.error(`[WORKER ${workerId}] claimJobs error:`, claimError);
       return;
