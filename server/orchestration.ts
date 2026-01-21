@@ -111,20 +111,10 @@ export async function runInsightAgentForReport(reportRunId: number): Promise<voi
         "New regulatory developments may impact product roadmaps",
         "Competitor activity suggests shifting priorities toward AI integration"
       ],
-      whatChanged: [
+      watchedChanges: [
         "Funding environment stabilizing after Q3 volatility",
         "Enterprise adoption rates exceeding analyst projections",
         "Supply chain constraints easing in APAC region"
-      ],
-      whyItMatters: [
-        "Product teams should prioritize AI feature development",
-        "Regulatory compliance may require roadmap adjustments",
-        "Market timing favorable for expansion initiatives"
-      ],
-      recommendedActions: [
-        "Review competitive positioning against new market entrants",
-        "Assess regulatory impact on current product features",
-        "Consider partnership opportunities in emerging segments"
       ],
       articleCount: summaries.length,
       sourcesUsed
@@ -137,9 +127,7 @@ export async function runInsightAgentForReport(reportRunId: number): Promise<voi
       sourceCoverage: 1.0,
       executiveSummary: dummyOutput.executiveSummary,
       keyTakeaways: dummyOutput.keyTakeaways,
-      whatChanged: dummyOutput.whatChanged,
-      whyItMatters: dummyOutput.whyItMatters,
-      recommendedActions: dummyOutput.recommendedActions,
+      watchedChanges: dummyOutput.watchedChanges,
       sourcesUsed
     });
 

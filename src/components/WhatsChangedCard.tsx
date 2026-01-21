@@ -1,9 +1,7 @@
-import { Lightbulb, AlertCircle, CheckCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 
 export interface WhatsChangedCardProps {
-  whatChanged?: string[];
-  whyItMatters?: string[];
-  recommendedActions?: string[];
+  watchedChanges?: string[];
 }
 
 interface SectionProps {
@@ -40,11 +38,9 @@ function Section({ title, items, icon, accentColor }: SectionProps) {
 }
 
 export function WhatsChangedCard({ 
-  whatChanged = [],
-  whyItMatters = [],
-  recommendedActions = []
+  watchedChanges = []
 }: WhatsChangedCardProps) {
-  const hasContent = whatChanged.length > 0 || whyItMatters.length > 0 || recommendedActions.length > 0;
+  const hasContent = watchedChanges.length > 0;
   
   if (!hasContent) return null;
   
@@ -56,24 +52,10 @@ export function WhatsChangedCard({
 
       <div className="space-y-5">
         <Section 
-          title="What changed"
-          items={whatChanged}
+          title="Watched Changes"
+          items={watchedChanges}
           icon={<AlertCircle className="w-4 h-4" />}
           accentColor="#1F6FEB"
-        />
-        
-        <Section 
-          title="Why it matters"
-          items={whyItMatters}
-          icon={<Lightbulb className="w-4 h-4" />}
-          accentColor="#2DD4BF"
-        />
-        
-        <Section 
-          title="Recommended actions"
-          items={recommendedActions}
-          icon={<CheckCircle className="w-4 h-4" />}
-          accentColor="#FF6B6B"
         />
       </div>
     </div>

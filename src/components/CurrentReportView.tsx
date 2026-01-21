@@ -14,9 +14,7 @@ import {
 
 interface ReportInsights {
   keyTakeaways: string[];
-  whatChanged: string[];
-  whyItMatters: string[];
-  recommendedActions: string[];
+  watchedChanges: string[];
   executiveSummary: string;
   sourcesScanned: number;
   sourceCoverage: number;
@@ -42,9 +40,7 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
   const [themes, setThemes] = useState<Theme[]>([]);
   const [keyTakeaways, setKeyTakeaways] = useState<string[]>([]);
   const [executiveSummary, setExecutiveSummary] = useState<string>('');
-  const [whatChanged, setWhatChanged] = useState<string[]>([]);
-  const [whyItMatters, setWhyItMatters] = useState<string[]>([]);
-  const [recommendedActions, setRecommendedActions] = useState<string[]>([]);
+  const [watchedChanges, setWatchedChanges] = useState<string[]>([]);
   const [reportCreatedAt, setReportCreatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showExportDialog, setShowExportDialog] = useState(false);
@@ -101,14 +97,8 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
           if (insightsData.executiveSummary) {
             setExecutiveSummary(insightsData.executiveSummary);
           }
-          if (insightsData.whatChanged) {
-            setWhatChanged(insightsData.whatChanged);
-          }
-          if (insightsData.whyItMatters) {
-            setWhyItMatters(insightsData.whyItMatters);
-          }
-          if (insightsData.recommendedActions) {
-            setRecommendedActions(insightsData.recommendedActions);
+          if (insightsData.watchedChanges) {
+            setWatchedChanges(insightsData.watchedChanges);
           }
           if (insightsData.createdAt) {
             setReportCreatedAt(insightsData.createdAt);
@@ -192,9 +182,7 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
 
         {/* What's Changed Card */}
         <WhatsChangedCard 
-          whatChanged={whatChanged}
-          whyItMatters={whyItMatters}
-          recommendedActions={recommendedActions}
+          watchedChanges={watchedChanges}
         />
       </div>
     </div>
