@@ -103,12 +103,14 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
 - **Endpoint**: `GET /api/sse` (SSE transport)
 - **Authentication**: Bearer token via `TOOL_SECRET` environment variable
 - **Connection URL**: `https://<your-repl>.replit.app/api/sse`
-- **Available Tools (Phase 1 - Implemented)**:
+- **Available Tools (Phase 1 - Source Scrolling Agent)**:
   - `discover_source_endpoints` - Discover RSS/Atom feeds and sitemaps from homepage URL. Required: homepage_url, allowed_domains.
   - `fetch_feed_items` - Parse RSS/Atom feeds with time window filtering (7-day default). Required: feed_url, allowed_domains.
   - `fetch_article` - Extract article content (title, published date, text). Required: url, allowed_domains.
   - `store_article_summary` - Store ONE article summary to database. Required: report_id, run_id, source.name, article.url, article.title, article.summary. Optional fields have server defaults.
   - `list_article_summaries` - List stored summaries for a report/run. Required: report_id, run_id.
+- **Available Tools (Insight Agent)**:
+  - `fetch_report_article_summaries` - Fetch all article summaries for a report run. Required: report_run_id. Optional: max_items (1-500, default 250). Returns summaries ordered by published_at DESC, then relevance_score DESC.
 - **Available Tools (Phase 2 - Placeholder)**:
   - `fetch_sitemap_urls` - Fetch URLs from sitemaps
   - `discover_homepage_articles` - Discover articles from homepage
