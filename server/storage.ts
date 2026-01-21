@@ -108,6 +108,9 @@ export interface IStorage {
     limit: number;
   }): Promise<ArticleSummary[]>;
   
+  // For Insight Agent: Get article summaries for a report run, ordered by date and relevance
+  getArticleSummariesForInsightAgent(reportRunId: number, maxItems: number): Promise<ArticleSummary[]>;
+  
   // Report Outputs
   getReportOutput(reportRunId: number): Promise<ReportOutput | undefined>;
   getReportOutputByReport(reportId: number): Promise<ReportOutput | undefined>;
@@ -436,6 +439,28 @@ export class DatabaseStorage implements IStorage {
       .where(and(...conditions))
       .orderBy(desc(articleSummaries.relevanceScore), desc(articleSummaries.createdAt))
       .limit(filters.limit);
+  }
+
+  async getArticleSummariesForInsightAgent(reportRunId: number, maxItems: number): Promise<ArticleSummary[]> {
+    // Get all source runs for this report run
+    const runs = await this.getSourceRunsByReportRun(reportRunId);
+    const sourceRunIds = runs.map(r => r.id);
+    
+    if (sourceRunIds.length === 0) {
+      return [];
+    }
+    
+    // Query summaries ordered by published_at DESC (nulls last), then relevance_score DESC
+    const results = await db.select()
+      .from(articleSummaries)
+      .where(inArray(articleSummaries.sourceRunId, sourceRunIds))
+      .orderBy(
+        sql`${articleSummaries.publishedAt} DESC NULLS LAST`,
+        desc(articleSummaries.relevanceScore)
+      )
+      .limit(maxItems);
+    
+    return results;
   }
 
   // Report Outputs

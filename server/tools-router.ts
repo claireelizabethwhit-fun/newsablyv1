@@ -1,16 +1,7 @@
 import { Router } from "express";
 import { toolAuth } from "./auth";
 import { storage } from "./storage";
-import {
-  discoverSourceEndpoints,
-  fetchFeedItems,
-  fetchSitemapUrls,
-  discoverHomepageArticles,
-  fetchArticle,
-  fetchArticlesBatch,
-  storeArticleSummary,
-  listArticleSummaries,
-} from "./tool-handlers";
+import { toolHandlers } from "./tool-handlers";
 
 const router = Router();
 
@@ -32,42 +23,47 @@ router.get("/sources", async (req, res) => {
 });
 
 router.post("/discover_source_endpoints", async (req, res) => {
-  const result = await discoverSourceEndpoints(req.body);
+  const result = await toolHandlers.discover_source_endpoints(req.body);
   res.json(result);
 });
 
 router.post("/fetch_feed_items", async (req, res) => {
-  const result = await fetchFeedItems(req.body);
+  const result = await toolHandlers.fetch_feed_items(req.body);
   res.json(result);
 });
 
 router.post("/fetch_sitemap_urls", async (req, res) => {
-  const result = await fetchSitemapUrls(req.body);
+  const result = await toolHandlers.fetch_sitemap_urls(req.body);
   res.json(result);
 });
 
 router.post("/discover_homepage_articles", async (req, res) => {
-  const result = await discoverHomepageArticles(req.body);
+  const result = await toolHandlers.discover_homepage_articles(req.body);
   res.json(result);
 });
 
 router.post("/fetch_article", async (req, res) => {
-  const result = await fetchArticle(req.body);
+  const result = await toolHandlers.fetch_article(req.body);
   res.json(result);
 });
 
 router.post("/fetch_articles_batch", async (req, res) => {
-  const result = await fetchArticlesBatch(req.body);
+  const result = await toolHandlers.fetch_articles_batch(req.body);
   res.json(result);
 });
 
 router.post("/store_article_summary", async (req, res) => {
-  const result = await storeArticleSummary(req.body);
+  const result = await toolHandlers.store_article_summary(req.body);
   res.json(result);
 });
 
 router.post("/list_article_summaries", async (req, res) => {
-  const result = await listArticleSummaries(req.body);
+  const result = await toolHandlers.list_article_summaries(req.body);
+  res.json(result);
+});
+
+router.post("/fetch_report_article_summaries", async (req, res) => {
+  const result = await toolHandlers.fetch_report_article_summaries(req.body);
   res.json(result);
 });
 

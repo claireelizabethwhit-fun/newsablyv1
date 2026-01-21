@@ -126,6 +126,18 @@ export const listArticleSummariesInputSchema = z.object({
 export type ListArticleSummariesInput = z.infer<typeof listArticleSummariesInputSchema>;
 
 // =============================================================================
+// FETCH REPORT ARTICLE SUMMARIES (for Insight Agent)
+// =============================================================================
+
+export const fetchReportArticleSummariesInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  report_run_id: z.number().describe("Report run ID to fetch summaries for (required)"),
+  max_items: z.number().min(1).max(500).optional().describe("Max items to return (optional, default: 250, max: 500)"),
+});
+
+export type FetchReportArticleSummariesInput = z.infer<typeof fetchReportArticleSummariesInputSchema>;
+
+// =============================================================================
 // RESPONSE SCHEMAS
 // =============================================================================
 

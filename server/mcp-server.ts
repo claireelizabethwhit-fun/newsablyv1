@@ -39,6 +39,7 @@ import {
   fetchArticleInputSchema,
   storeArticleSummaryInputSchema,
   listArticleSummariesInputSchema,
+  fetchReportArticleSummariesInputSchema,
 } from "./contracts";
 
 export function createMcpServer(): McpServer {
@@ -161,6 +162,20 @@ export function createMcpServer(): McpServer {
       console.log("[MCP] Tool invoked: list_article_summaries");
       const result = await toolHandlers.list_article_summaries(params);
       console.log("[MCP] list_article_summaries completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      };
+    }
+  );
+
+  server.tool(
+    "fetch_report_article_summaries",
+    "Fetch stored article summaries for a report run (used by Insight Agent). Returns items ordered by published_at DESC (most recent first), then relevance_score DESC. Does NOT scrape the web - reads from database only.",
+    fetchReportArticleSummariesInputSchema.shape,
+    async (params) => {
+      console.log("[MCP] Tool invoked: fetch_report_article_summaries");
+      const result = await toolHandlers.fetch_report_article_summaries(params);
+      console.log("[MCP] fetch_report_article_summaries completed:", result.errors.length > 0 ? "with errors" : "success");
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };

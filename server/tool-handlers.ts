@@ -1101,6 +1101,87 @@ export async function listArticleSummaries(params: ListArticleSummariesParams): 
   }
 }
 
+// =============================================================================
+// FETCH REPORT ARTICLE SUMMARIES (for Insight Agent)
+// =============================================================================
+
+export interface FetchReportArticleSummariesParams {
+  report_run_id?: number;
+  max_items?: number;
+}
+
+async function fetchReportArticleSummaries(params: FetchReportArticleSummariesParams): Promise<ToolResponse> {
+  const startTime = Date.now();
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const notes: string[] = [];
+
+  try {
+    const { report_run_id, max_items } = params;
+
+    // Validate required field
+    if (report_run_id === undefined || report_run_id === null) {
+      errors.push("report_run_id is required");
+      logToolCall("fetch_report_article_summaries", params, { 
+        status_code: 400, 
+        duration_ms: Date.now() - startTime, 
+        error_code: "missing_report_run_id" 
+      });
+      return createResponse(400, { report_run_id: null, items: [] }, warnings, errors, notes);
+    }
+
+    if (typeof report_run_id !== 'number' || !Number.isInteger(report_run_id) || report_run_id <= 0) {
+      errors.push("report_run_id must be a positive integer");
+      logToolCall("fetch_report_article_summaries", params, { 
+        status_code: 400, 
+        duration_ms: Date.now() - startTime, 
+        error_code: "invalid_report_run_id" 
+      });
+      return createResponse(400, { report_run_id: null, items: [] }, warnings, errors, notes);
+    }
+
+    // Apply server defaults: max_items defaults to 250, clamp to [1..500]
+    const maxItems = clamp(max_items ?? 250, 1, 500);
+
+    // Query the database
+    const summaries = await storage.getArticleSummariesForInsightAgent(report_run_id, maxItems);
+
+    // Transform to contract format
+    const items = summaries.map(s => ({
+      id: `summary_${s.id}`,
+      source_name: s.sourceName ?? "",
+      url: s.url ?? "",
+      title: s.title ?? "",
+      published_at: s.publishedAt ?? "",
+      topics: s.topics ?? [],
+      relevance_score: s.relevanceScore ?? 0,
+      summary: s.summary ?? "",
+    }));
+
+    notes.push(`Retrieved ${items.length} article summaries for report_run_id ${report_run_id}`);
+    logToolCall("fetch_report_article_summaries", { report_run_id }, { 
+      status_code: 200, 
+      duration_ms: Date.now() - startTime,
+      itemCount: items.length,
+    });
+
+    return createResponse(200, { 
+      report_run_id,
+      items 
+    }, warnings, errors, notes);
+
+  } catch (error) {
+    console.error("Error in fetchReportArticleSummaries:", error);
+    errors.push((error as Error).message);
+    logToolCall("fetch_report_article_summaries", params, { 
+      status_code: 500, 
+      duration_ms: Date.now() - startTime, 
+      error_code: "internal_error" 
+    });
+    return createResponse(500, { report_run_id: null, items: [] }, warnings, errors, notes);
+  }
+}
+
 export const toolHandlers: Record<string, (params: Record<string, unknown>) => Promise<ToolResponse>> = {
   discover_source_endpoints: discoverSourceEndpoints as (params: Record<string, unknown>) => Promise<ToolResponse>,
   fetch_feed_items: fetchFeedItems as (params: Record<string, unknown>) => Promise<ToolResponse>,
@@ -1110,4 +1191,5 @@ export const toolHandlers: Record<string, (params: Record<string, unknown>) => P
   fetch_articles_batch: fetchArticlesBatch,
   store_article_summary: storeArticleSummary as (params: Record<string, unknown>) => Promise<ToolResponse>,
   list_article_summaries: listArticleSummaries as (params: Record<string, unknown>) => Promise<ToolResponse>,
+  fetch_report_article_summaries: fetchReportArticleSummaries as (params: Record<string, unknown>) => Promise<ToolResponse>,
 };
