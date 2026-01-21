@@ -67,4 +67,9 @@ router.post("/fetch_report_article_summaries", async (req, res) => {
   res.json(result);
 });
 
+router.post("/upsert_report_output", async (req, res) => {
+  const result = await toolHandlers.upsert_report_output(req.body);
+  res.json(result);
+});
+
 export default router;

@@ -113,19 +113,27 @@ export const articleSummaries = pgTable("article_summaries", {
   uniqueSourceRunUrl: unique().on(table.sourceRunId, table.url),
 }));
 
+// Watched change item type for insight agent output
+export type WatchedChangeItem = {
+  whatChanged: string[];
+  whyItMatters: string[];
+  recommendedActions: string[];
+};
+
 // Report outputs table - insight agent final output
 export const reportOutputs = pgTable("report_outputs", {
   id: serial("id").primaryKey(),
-  reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),
+  reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull().unique(),
   outputJson: json("output_json").notNull(),
   sourcesScanned: integer("sources_scanned").default(0),
   sourceCoverage: real("source_coverage"),
   executiveSummary: text("executive_summary"),
   keyTakeaways: json("key_takeaways").$type<string[]>().default([]),
-  watchedChanges: json("watched_changes").$type<string[]>(),
+  watchedChanges: json("watched_changes").$type<WatchedChangeItem[]>(),
   reportSummaries: text("report_summaries"),
   sourcesUsed: json("sources_used").$type<string[]>().default([]),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 // Agent calls table - debugging/traceability

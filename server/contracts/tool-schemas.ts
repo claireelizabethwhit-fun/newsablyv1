@@ -138,6 +138,39 @@ export const fetchReportArticleSummariesInputSchema = z.object({
 export type FetchReportArticleSummariesInput = z.infer<typeof fetchReportArticleSummariesInputSchema>;
 
 // =============================================================================
+// UPSERT REPORT OUTPUT (for Insight Agent)
+// =============================================================================
+
+const bulletStringSchema = z.string().min(12).max(160).describe("Bullet point text (12-160 chars)");
+
+const watchedChangeItemSchema = z.object({
+  whatChanged: z.array(bulletStringSchema).min(3).max(6).describe("What changed bullets (3-6 items, each 12-160 chars)"),
+  whyItMatters: z.array(bulletStringSchema).min(3).max(6).describe("Why it matters bullets (3-6 items, each 12-160 chars)"),
+  recommendedActions: z.array(bulletStringSchema).min(3).max(6).describe("Recommended actions bullets (3-6 items, each 12-160 chars)"),
+}).strict().describe("Single watched change item - strict mode rejects unknown properties");
+
+export const upsertReportOutputInputSchema = z.object({
+  schema_version: z.literal("v1").describe("Schema version (must be 'v1')"),
+  request_context: z.object({
+    request_id: z.string().optional().describe("Request ID for tracing (optional)"),
+    reportRunId: z.number().int().positive().describe("Report run ID (required, positive integer)"),
+    run_id: z.string().optional().describe("Run ID (optional)"),
+    insight_run_id: z.string().optional().describe("Insight run ID (optional)"),
+  }).describe("Context for the request"),
+  output: z.object({
+    schemaVersion: z.literal("v1").describe("Output schema version (must be 'v1')"),
+    executiveSummary: z.string().min(20).max(650).describe("Executive summary (20-650 chars)"),
+    keyTakeaways: z.array(z.string().min(12).max(160)).min(3).max(7).describe("Key takeaways (3-7 items, each 12-160 chars)"),
+    watchedChanges: z.array(watchedChangeItemSchema).min(2).max(6).describe("Watched changes (2-6 items)"),
+    sourcesUsed: z.array(z.string().max(120)).max(60).describe("Sources used (max 60 items, each max 120 chars)"),
+    sourcesScanned: z.number().int().min(0).max(200).describe("Number of sources scanned (0-200)"),
+    sourceCoverage: z.number().min(0).max(1).describe("Source coverage ratio (0-1)"),
+  }).describe("Insight agent output data"),
+}).strict().describe("Upsert report output input - strict mode rejects unknown properties");
+
+export type UpsertReportOutputInput = z.infer<typeof upsertReportOutputInputSchema>;
+
+// =============================================================================
 // RESPONSE SCHEMAS
 // =============================================================================
 

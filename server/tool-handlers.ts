@@ -1182,6 +1182,85 @@ async function fetchReportArticleSummaries(params: FetchReportArticleSummariesPa
   }
 }
 
+// =============================================================================
+// UPSERT REPORT OUTPUT (for Insight Agent)
+// =============================================================================
+
+import { upsertReportOutputInputSchema, type UpsertReportOutputInput } from "./contracts/tool-schemas";
+
+export async function upsertReportOutput(params: UpsertReportOutputInput): Promise<ToolResponse> {
+  const startTime = Date.now();
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const notes: string[] = [];
+
+  try {
+    // Validate input with Zod schema (strict mode rejects unknown properties)
+    const parseResult = upsertReportOutputInputSchema.safeParse(params);
+    
+    if (!parseResult.success) {
+      const zodErrors = parseResult.error.issues.map(e => 
+        `${String(e.path.join('.'))}: ${e.message}`
+      );
+      errors.push(...zodErrors);
+      logToolCall("upsert_report_output", params, { 
+        status_code: 400, 
+        duration_ms: Date.now() - startTime, 
+        error_code: "validation_failed" 
+      });
+      return createResponse(400, { id: null }, warnings, errors, notes);
+    }
+
+    const input = parseResult.data;
+    const { request_context, output } = input;
+    const reportRunId = request_context.reportRunId;
+
+    // Convert null strings to empty strings in the output data
+    const sanitizedOutput = {
+      ...output,
+      executiveSummary: output.executiveSummary ?? "",
+      keyTakeaways: output.keyTakeaways.map(t => t ?? ""),
+      watchedChanges: output.watchedChanges.map(wc => ({
+        whatChanged: wc.whatChanged.map(s => s ?? ""),
+        whyItMatters: wc.whyItMatters.map(s => s ?? ""),
+        recommendedActions: wc.recommendedActions.map(s => s ?? ""),
+      })),
+      sourcesUsed: output.sourcesUsed.map(s => s ?? ""),
+    };
+
+    // Upsert to database
+    const result = await storage.upsertReportOutput(reportRunId, {
+      outputJson: sanitizedOutput,
+      executiveSummary: sanitizedOutput.executiveSummary,
+      keyTakeaways: sanitizedOutput.keyTakeaways,
+      watchedChanges: sanitizedOutput.watchedChanges,
+      sourcesUsed: sanitizedOutput.sourcesUsed,
+      sourcesScanned: sanitizedOutput.sourcesScanned,
+      sourceCoverage: sanitizedOutput.sourceCoverage,
+    });
+
+    const action = result.isUpdate ? "updated" : "inserted";
+    notes.push(`Successfully ${action} report output for reportRunId ${reportRunId}`);
+    
+    logToolCall("upsert_report_output", { reportRunId, action, outputId: result.id }, { 
+      status_code: 200, 
+      duration_ms: Date.now() - startTime,
+    });
+
+    return createResponse(200, { id: result.id }, warnings, errors, notes);
+
+  } catch (error) {
+    console.error("Error in upsertReportOutput:", error);
+    errors.push((error as Error).message);
+    logToolCall("upsert_report_output", params, { 
+      status_code: 500, 
+      duration_ms: Date.now() - startTime, 
+      error_code: "internal_error" 
+    });
+    return createResponse(500, { id: null }, warnings, errors, notes);
+  }
+}
+
 export const toolHandlers: Record<string, (params: Record<string, unknown>) => Promise<ToolResponse>> = {
   discover_source_endpoints: discoverSourceEndpoints as (params: Record<string, unknown>) => Promise<ToolResponse>,
   fetch_feed_items: fetchFeedItems as (params: Record<string, unknown>) => Promise<ToolResponse>,
@@ -1192,4 +1271,5 @@ export const toolHandlers: Record<string, (params: Record<string, unknown>) => P
   store_article_summary: storeArticleSummary as (params: Record<string, unknown>) => Promise<ToolResponse>,
   list_article_summaries: listArticleSummaries as (params: Record<string, unknown>) => Promise<ToolResponse>,
   fetch_report_article_summaries: fetchReportArticleSummaries as (params: Record<string, unknown>) => Promise<ToolResponse>,
+  upsert_report_output: upsertReportOutput as (params: Record<string, unknown>) => Promise<ToolResponse>,
 };

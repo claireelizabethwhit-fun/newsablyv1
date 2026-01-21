@@ -40,6 +40,7 @@ import {
   storeArticleSummaryInputSchema,
   listArticleSummariesInputSchema,
   fetchReportArticleSummariesInputSchema,
+  upsertReportOutputInputSchema,
 } from "./contracts";
 
 export function createMcpServer(): McpServer {
@@ -176,6 +177,20 @@ export function createMcpServer(): McpServer {
       console.log("[MCP] Tool invoked: fetch_report_article_summaries");
       const result = await toolHandlers.fetch_report_article_summaries(params);
       console.log("[MCP] fetch_report_article_summaries completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      };
+    }
+  );
+
+  server.tool(
+    "upsert_report_output",
+    "Upsert (insert or update) a single report_outputs row for a given reportRunId, storing the Insight Agent's final output. Validates all fields strictly with string length and array size limits. Returns { data: { id } } on success.",
+    upsertReportOutputInputSchema.shape,
+    async (params) => {
+      console.log("[MCP] Tool invoked: upsert_report_output");
+      const result = await toolHandlers.upsert_report_output(params);
+      console.log("[MCP] upsert_report_output completed:", result.errors.length > 0 ? "with errors" : "success");
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };

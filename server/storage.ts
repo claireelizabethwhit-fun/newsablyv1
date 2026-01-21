@@ -115,6 +115,7 @@ export interface IStorage {
   getReportOutput(reportRunId: number): Promise<ReportOutput | undefined>;
   getReportOutputByReport(reportId: number): Promise<ReportOutput | undefined>;
   createReportOutput(output: InsertReportOutput): Promise<ReportOutput>;
+  upsertReportOutput(reportRunId: number, data: Omit<InsertReportOutput, 'reportRunId'>): Promise<{ id: number; isUpdate: boolean }>;
   
   // Agent Calls (debugging)
   createAgentCall(call: InsertAgentCall): Promise<AgentCall>;
@@ -480,6 +481,24 @@ export class DatabaseStorage implements IStorage {
   async createReportOutput(output: InsertReportOutput): Promise<ReportOutput> {
     const [created] = await db.insert(reportOutputs).values(output).returning();
     return created;
+  }
+
+  async upsertReportOutput(reportRunId: number, data: Omit<InsertReportOutput, 'reportRunId'>): Promise<{ id: number; isUpdate: boolean }> {
+    const existing = await this.getReportOutput(reportRunId);
+    const isUpdate = !!existing;
+    
+    const [result] = await db.insert(reportOutputs)
+      .values({ ...data, reportRunId })
+      .onConflictDoUpdate({
+        target: reportOutputs.reportRunId,
+        set: {
+          ...data,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    
+    return { id: result.id, isUpdate };
   }
 
   // Agent Calls
