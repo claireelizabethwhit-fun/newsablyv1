@@ -9,7 +9,12 @@ function getOpenAIApiUrl(): string {
 }
 
 function getMCPServerUrl(): string {
-  const domain = process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS;
+  const isProduction = process.env.NODE_ENV === "production";
+  // In production, use REPLIT_DOMAINS (production URL)
+  // In development, use REPLIT_DEV_DOMAIN (dev URL)
+  const domain = isProduction 
+    ? process.env.REPLIT_DOMAINS 
+    : (process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS);
   return domain ? `https://${domain}/api/sse` : "http://localhost:5000/api/sse";
 }
 
