@@ -55,6 +55,11 @@ After account creation, the app shows a celebratory loading experience:
 The app uses two OpenAI-powered agents:
 - **source_scrolling agent**: Scrapes configured news sources (RSS/sitemaps), fetches articles, and generates summaries. Outputs to `article_summaries` table.
 - **insight agent**: Takes article summaries and generates personalized insights, trends, and reports based on user preferences. Outputs to `report_outputs` table.
+  - **API**: OpenAI Responses API with MCP remote tools
+  - **Worker**: `server/insight-worker.ts` polls `insight_jobs` queue
+  - **MCP Tools**: Calls `fetch_report_article_summaries` then `upsert_report_output`
+  - **Model**: gpt-4o generates executive summary, key takeaways, and watched changes
+  - **Verification**: Worker confirms report output stored before marking job completed
 
 ### Job Queue System
 The app uses a background job queue to trigger the source_scrolling agent:
