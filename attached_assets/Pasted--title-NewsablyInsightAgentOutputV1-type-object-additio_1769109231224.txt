@@ -1,0 +1,165 @@
+{
+  "title": "NewsablyInsightAgentOutputV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "request_context",
+    "coverage",
+    "report_output_id",
+    "sources_used",
+    "warnings",
+    "errors"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "v1"
+      ]
+    },
+    "request_context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "reportRunId",
+        "run_id",
+        "insight_run_id"
+      ],
+      "properties": {
+        "request_id": {
+          "type": "integer",
+          "maxLength": 120
+        },
+        "reportRunId": {
+          "type": "integer"
+        },
+        "run_id": {
+          "type": "integer",
+          "maxLength": 120
+        },
+        "insight_run_id": {
+          "type": "integer",
+          "maxLength": 120
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "articles_available",
+        "articles_used",
+        "sources_count",
+        "min_date",
+        "max_date",
+        "notes",
+        "error_code",
+        "error_message"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "partial",
+            "failed",
+            "timeout"
+          ]
+        },
+        "articles_available": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000
+        },
+        "articles_used": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5000
+        },
+        "sources_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "min_date": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "max_date": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "error_code": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "error_message": {
+          "type": "string",
+          "maxLength": 220
+        }
+      }
+    },
+    "report_output_id": {
+      "type": "integer"
+    },
+    "sources_used": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "string",
+        "maxLength": 120
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 220
+          }
+        }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 220
+          }
+        }
+      }
+    }
+  }
+}
