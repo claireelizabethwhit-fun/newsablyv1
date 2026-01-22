@@ -444,18 +444,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getArticleSummariesForInsightAgent(reportRunId: number, maxItems: number): Promise<ArticleSummary[]> {
-    // Get all source runs for this report run
-    const runs = await this.getSourceRunsByReportRun(reportRunId);
-    const sourceRunIds = runs.map(r => r.id);
-    
-    if (sourceRunIds.length === 0) {
-      return [];
-    }
-    
-    // Query summaries ordered by published_at DESC (nulls last), then relevance_score DESC
+    // Query summaries directly by runId, ordered by published_at DESC (nulls last), then relevance_score DESC
+    // Note: runId in article_summaries corresponds to the report run ID
     const results = await db.select()
       .from(articleSummaries)
-      .where(inArray(articleSummaries.sourceRunId, sourceRunIds))
+      .where(eq(articleSummaries.runId, reportRunId))
       .orderBy(
         sql`${articleSummaries.publishedAt} DESC NULLS LAST`,
         desc(articleSummaries.relevanceScore)
