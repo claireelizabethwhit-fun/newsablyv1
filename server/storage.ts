@@ -549,7 +549,9 @@ export class DatabaseStorage implements IStorage {
 
   async deleteUserAccount(userId: number): Promise<void> {
     await db.transaction(async (tx) => {
-      // Delete source scrolling jobs FIRST (has FK to reports and report_runs)
+      // Delete insight jobs FIRST (has FK to source_scrolling_jobs)
+      await tx.delete(insightJobs).where(eq(insightJobs.userId, userId));
+      // Delete source scrolling jobs (has FK to reports and report_runs)
       await tx.delete(sourceScrollingJobs).where(eq(sourceScrollingJobs.userId, userId));
       
       // Get all reports for this user
