@@ -145,6 +145,12 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
   - `MAX_ARTICLES_TO_FETCH: 25` - Maximum articles to fetch per run
   - `MAX_ARTICLES_TO_SUMMARIZE: 8` - Maximum articles to summarize per run
 
+### WhatsChanged Card Data Structure
+The WhatsChangedCard component handles both legacy string arrays and structured WatchedChangeItem data:
+- **Structured format**: `{ whatChanged: string[], whyItMatters: string[], recommendedActions: string[] }`
+- **Legacy format**: `string[]` (backwards compatible)
+- Component auto-detects format and renders appropriate sections
+
 ### Authentication
 - Session-based authentication using express-session
 - Password hashing with bcrypt (10 salt rounds)
