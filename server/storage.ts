@@ -1,7 +1,7 @@
 import { 
   users, userProfiles, sources, sourceIndustryMappings, reports, reportRuns, sourceRuns, 
   articleSummaries, reportOutputs, agentCalls, toolCalls, featureInterestClicks, passwordResetTokens,
-  sourceScrollingJobs,
+  sourceScrollingJobs, insightJobs,
   type User, type InsertUser, 
   type UserProfile, type InsertUserProfile,
   type Source, type InsertSource,
@@ -15,7 +15,8 @@ import {
   type ToolCall, type InsertToolCall,
   type FeatureInterestClick,
   type PasswordResetToken, type InsertPasswordResetToken,
-  type SourceScrollingJob, type InsertSourceScrollingJob
+  type SourceScrollingJob, type InsertSourceScrollingJob,
+  type InsightJob, type InsertInsightJob
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, inArray, lt, isNull, or, sql, asc } from "drizzle-orm";
@@ -797,6 +798,165 @@ export class DatabaseStorage implements IStorage {
     const [job] = await db.select()
       .from(sourceScrollingJobs)
       .where(eq(sourceScrollingJobs.id, jobId));
+    return job || undefined;
+  }
+
+  // Insight Jobs
+  async enqueueInsightJob(data: {
+    userId: number;
+    sourceScrollingJobId: number;
+    reportId: number;
+    reportRunId: number;
+  }): Promise<InsightJob> {
+    const [job] = await db.insert(insightJobs)
+      .values({
+        userId: data.userId,
+        sourceScrollingJobId: data.sourceScrollingJobId,
+        reportId: data.reportId,
+        reportRunId: data.reportRunId,
+        status: 'queued',
+      })
+      .returning();
+    return job;
+  }
+
+  async claimInsightJobs(workerId: string, limit: number = 1): Promise<InsightJob[]> {
+    const now = new Date();
+    
+    const result = await db.execute(sql`
+      UPDATE insight_jobs
+      SET 
+        status = 'running',
+        locked_at = ${now},
+        locked_by = ${workerId},
+        started_at = ${now},
+        heartbeat_at = ${now},
+        attempts = attempts + 1,
+        updated_at = ${now}
+      WHERE id IN (
+        SELECT id FROM insight_jobs
+        WHERE status = 'queued'
+          AND (next_retry_at IS NULL OR next_retry_at <= ${now})
+          AND locked_at IS NULL
+        ORDER BY created_at ASC
+        FOR UPDATE SKIP LOCKED
+        LIMIT ${limit}
+      )
+      RETURNING *
+    `);
+    
+    return (result.rows || []).map((row: any) => ({
+      id: row.id,
+      userId: row.user_id,
+      sourceScrollingJobId: row.source_scrolling_job_id,
+      reportId: row.report_id,
+      reportRunId: row.report_run_id,
+      status: row.status,
+      lockedAt: row.locked_at ? new Date(row.locked_at) : null,
+      lockedBy: row.locked_by,
+      heartbeatAt: row.heartbeat_at ? new Date(row.heartbeat_at) : null,
+      attempts: row.attempts,
+      maxAttempts: row.max_attempts,
+      nextRetryAt: row.next_retry_at ? new Date(row.next_retry_at) : null,
+      lastError: row.last_error,
+      agentRunId: row.agent_run_id,
+      startedAt: row.started_at ? new Date(row.started_at) : null,
+      finishedAt: row.finished_at ? new Date(row.finished_at) : null,
+      durationMs: row.duration_ms,
+      createdAt: row.created_at ? new Date(row.created_at) : null,
+      updatedAt: row.updated_at ? new Date(row.updated_at) : null,
+    })) as InsightJob[];
+  }
+
+  async updateInsightJobHeartbeat(jobId: number): Promise<void> {
+    await db.update(insightJobs)
+      .set({ 
+        heartbeatAt: new Date(),
+        updatedAt: new Date()
+      })
+      .where(eq(insightJobs.id, jobId));
+  }
+
+  async completeInsightJob(jobId: number, agentRunId?: string): Promise<void> {
+    const job = await this.getInsightJob(jobId);
+    const now = new Date();
+    const durationMs = job?.startedAt ? now.getTime() - job.startedAt.getTime() : null;
+    
+    await db.update(insightJobs)
+      .set({
+        status: 'completed',
+        agentRunId,
+        finishedAt: now,
+        durationMs,
+        lockedAt: null,
+        lockedBy: null,
+        updatedAt: now,
+      })
+      .where(eq(insightJobs.id, jobId));
+  }
+
+  async failInsightJob(jobId: number, error: string): Promise<void> {
+    const job = await this.getInsightJob(jobId);
+    if (!job) return;
+    
+    const now = new Date();
+    const durationMs = job.startedAt ? now.getTime() - job.startedAt.getTime() : null;
+    const attempts = job.attempts;
+    const maxAttempts = job.maxAttempts;
+    
+    if (attempts < maxAttempts) {
+      const backoffMinutes = Math.pow(4, attempts - 1);
+      const nextRetryAt = new Date(now.getTime() + backoffMinutes * 60 * 1000);
+      
+      await db.update(insightJobs)
+        .set({
+          status: 'queued',
+          lastError: error,
+          nextRetryAt,
+          lockedAt: null,
+          lockedBy: null,
+          finishedAt: now,
+          durationMs,
+          updatedAt: now,
+        })
+        .where(eq(insightJobs.id, jobId));
+    } else {
+      await db.update(insightJobs)
+        .set({
+          status: 'failed',
+          lastError: error,
+          finishedAt: now,
+          durationMs,
+          lockedAt: null,
+          lockedBy: null,
+          updatedAt: now,
+        })
+        .where(eq(insightJobs.id, jobId));
+    }
+  }
+
+  async getInsightJob(jobId: number): Promise<InsightJob | undefined> {
+    const [job] = await db.select()
+      .from(insightJobs)
+      .where(eq(insightJobs.id, jobId));
+    return job || undefined;
+  }
+
+  async getInsightJobByReportRunId(reportRunId: number): Promise<InsightJob | undefined> {
+    const [job] = await db.select()
+      .from(insightJobs)
+      .where(eq(insightJobs.reportRunId, reportRunId))
+      .orderBy(desc(insightJobs.createdAt))
+      .limit(1);
+    return job || undefined;
+  }
+
+  async getLatestInsightJobForReport(reportId: number): Promise<InsightJob | undefined> {
+    const [job] = await db.select()
+      .from(insightJobs)
+      .where(eq(insightJobs.reportId, reportId))
+      .orderBy(desc(insightJobs.createdAt))
+      .limit(1);
     return job || undefined;
   }
 }

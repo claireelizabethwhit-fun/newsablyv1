@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { TrendingThemesCard, Theme } from './TrendingThemesCard';
-import { WhatsChangedCard } from './WhatsChangedCard';
+import { WhatsChangedCard, WatchedChangeItem } from './WhatsChangedCard';
 import { KeyPointsCard } from './KeyPointsCard';
 import { Calendar, Download } from 'lucide-react';
 import { Button } from './ui/button';
@@ -14,7 +14,7 @@ import {
 
 interface ReportInsights {
   keyTakeaways: string[];
-  watchedChanges: string[];
+  watchedChanges: WatchedChangeItem[] | string[];
   executiveSummary: string;
   sourcesScanned: number;
   sourceCoverage: number;
@@ -40,7 +40,7 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
   const [themes, setThemes] = useState<Theme[]>([]);
   const [keyTakeaways, setKeyTakeaways] = useState<string[]>([]);
   const [executiveSummary, setExecutiveSummary] = useState<string>('');
-  const [watchedChanges, setWatchedChanges] = useState<string[]>([]);
+  const [watchedChanges, setWatchedChanges] = useState<WatchedChangeItem[] | string[]>([]);
   const [reportCreatedAt, setReportCreatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showExportDialog, setShowExportDialog] = useState(false);

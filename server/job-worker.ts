@@ -508,6 +508,22 @@ async function processJob(job: SourceScrollingJob, workerId: string): Promise<vo
       
       await storage.updateReportRunStatus(reportRun.id, status === "completed" ? "complete" : "complete");
       await storage.updateReportStatus(report.id, status === "completed" ? "complete" : "complete");
+      
+      // Trigger insight agent when all 5 sources complete successfully
+      if (completedCount === 5) {
+        console.log(`[WORKER ${workerId}] All 5 sources completed - enqueueing insight job for report ${report.id}`);
+        try {
+          const insightJob = await storage.enqueueInsightJob({
+            userId: job.userId,
+            sourceScrollingJobId: job.id,
+            reportId: report.id,
+            reportRunId: reportRun.id,
+          });
+          console.log(`[WORKER ${workerId}] Enqueued insight job ${insightJob.id} for report ${report.id}`);
+        } catch (insightError) {
+          console.error(`[WORKER ${workerId}] Failed to enqueue insight job:`, insightError);
+        }
+      }
     } else {
       const errors = sourceResults
         .filter((r) => r.error)

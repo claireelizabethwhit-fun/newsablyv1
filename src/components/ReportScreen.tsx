@@ -168,6 +168,68 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
     };
   }, [isGeneratingNewReport, lastReportIdBeforeUpdate]);
 
+  // Track insight polling state
+  const [insightPollingActive, setInsightPollingActive] = useState(false);
+  const [insightError, setInsightError] = useState<string | null>(null);
+
+  // Poll for insight completion when viewing a report that only has summaries
+  useEffect(() => {
+    if (!currentReportHasSummariesOnly || !currentReportId) {
+      setInsightPollingActive(false);
+      return;
+    }
+    
+    setInsightPollingActive(true);
+    setInsightError(null);
+    let stopped = false;
+    
+    const pollInterval = setInterval(async () => {
+      if (stopped) return;
+      
+      try {
+        const response = await fetch(`/api/reports/${currentReportId}/insight-status`, {
+          credentials: 'include'
+        });
+        if (response.ok) {
+          const status = await response.json();
+          
+          if (status.status === 'completed' && status.hasOutput) {
+            // Insights are ready! Transition to the report view
+            console.log('[REPORT] Insights ready for report:', currentReportId);
+            stopped = true;
+            setInsightPollingActive(false);
+            setCurrentReportHasSummariesOnly(false);
+            setShowInsightsDetail(false);
+            setActiveTab('current');
+          } else if (status.status === 'failed') {
+            // Insight generation failed
+            console.error('[REPORT] Insight generation failed:', status.error);
+            stopped = true;
+            setInsightPollingActive(false);
+            setInsightError(status.error || 'Insight generation failed');
+          }
+        }
+      } catch (error) {
+        console.error('Failed to poll for insight status:', error);
+      }
+    }, 5000); // Poll every 5 seconds
+    
+    // Stop polling after 10 minutes max
+    const timeout = setTimeout(() => {
+      if (!stopped) {
+        console.log('[REPORT] Insight polling timeout for report:', currentReportId);
+        stopped = true;
+        setInsightPollingActive(false);
+      }
+    }, 600000);
+    
+    return () => {
+      stopped = true;
+      clearInterval(pollInterval);
+      clearTimeout(timeout);
+    };
+  }, [currentReportHasSummariesOnly, currentReportId]);
+
   // Handle navigation to insights detail view
   const handleViewInsights = (reportId: number, topicFilter?: string) => {
     setCurrentReportId(reportId);

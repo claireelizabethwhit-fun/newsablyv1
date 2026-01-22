@@ -224,6 +224,37 @@ export const sourceScrollingJobs = pgTable("source_scrolling_jobs", {
 });
 // Note: Idempotency enforced via unique index on (user_id, trigger_type, scheduled_for::date) - see migration
 
+// Insight jobs - job queue for triggering insight agent after source_scrolling completes
+export const insightJobs = pgTable("insight_jobs", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  sourceScrollingJobId: integer("source_scrolling_job_id").references(() => sourceScrollingJobs.id).notNull(),
+  reportId: integer("report_id").references(() => reports.id).notNull(),
+  reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),
+  status: varchar("status", { length: 50 }).default("queued").notNull(), // 'queued' | 'running' | 'completed' | 'failed'
+  
+  // Locking
+  lockedAt: timestamp("locked_at"),
+  lockedBy: varchar("locked_by", { length: 100 }),
+  heartbeatAt: timestamp("heartbeat_at"),
+  
+  // Retry
+  attempts: integer("attempts").default(0).notNull(),
+  maxAttempts: integer("max_attempts").default(3).notNull(),
+  nextRetryAt: timestamp("next_retry_at"),
+  lastError: text("last_error"),
+  
+  // Execution metadata
+  agentRunId: varchar("agent_run_id", { length: 100 }),
+  startedAt: timestamp("started_at"),
+  finishedAt: timestamp("finished_at"),
+  durationMs: integer("duration_ms"),
+  
+  // Timestamps
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 // Relations
 export const usersRelations = relations(users, ({ one, many }) => ({
   profile: one(userProfiles, {
@@ -232,9 +263,10 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   }),
   reports: many(reports),
   sourceScrollingJobs: many(sourceScrollingJobs),
+  insightJobs: many(insightJobs),
 }));
 
-export const sourceScrollingJobsRelations = relations(sourceScrollingJobs, ({ one }) => ({
+export const sourceScrollingJobsRelations = relations(sourceScrollingJobs, ({ one, many }) => ({
   user: one(users, {
     fields: [sourceScrollingJobs.userId],
     references: [users.id],
@@ -245,6 +277,26 @@ export const sourceScrollingJobsRelations = relations(sourceScrollingJobs, ({ on
   }),
   reportRun: one(reportRuns, {
     fields: [sourceScrollingJobs.runId],
+    references: [reportRuns.id],
+  }),
+  insightJobs: many(insightJobs),
+}));
+
+export const insightJobsRelations = relations(insightJobs, ({ one }) => ({
+  user: one(users, {
+    fields: [insightJobs.userId],
+    references: [users.id],
+  }),
+  sourceScrollingJob: one(sourceScrollingJobs, {
+    fields: [insightJobs.sourceScrollingJobId],
+    references: [sourceScrollingJobs.id],
+  }),
+  report: one(reports, {
+    fields: [insightJobs.reportId],
+    references: [reports.id],
+  }),
+  reportRun: one(reportRuns, {
+    fields: [insightJobs.reportRunId],
     references: [reportRuns.id],
   }),
 }));
@@ -361,3 +413,5 @@ export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type InsertPasswordResetToken = typeof passwordResetTokens.$inferInsert;
 export type SourceScrollingJob = typeof sourceScrollingJobs.$inferSelect;
 export type InsertSourceScrollingJob = typeof sourceScrollingJobs.$inferInsert;
+export type InsightJob = typeof insightJobs.$inferSelect;
+export type InsertInsightJob = typeof insightJobs.$inferInsert;

@@ -520,6 +520,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get insight job status for a specific report (Protected)
+  app.get("/api/reports/:reportId/insight-status", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      
+      const reportId = parseInt(req.params.reportId as string);
+      const report = await storage.getReport(reportId);
+      
+      if (!report) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      
+      if (report.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      
+      const insightJob = await storage.getLatestInsightJobForReport(reportId);
+      
+      if (!insightJob) {
+        return res.json({ 
+          status: "not_started",
+          message: "Insight generation has not started yet"
+        });
+      }
+      
+      const output = insightJob.status === 'completed' 
+        ? await storage.getReportOutputByReport(reportId)
+        : null;
+      
+      res.json({
+        status: insightJob.status,
+        jobId: insightJob.id,
+        startedAt: insightJob.startedAt,
+        finishedAt: insightJob.finishedAt,
+        error: insightJob.lastError,
+        hasOutput: !!output,
+      });
+    } catch (error) {
+      console.error("Error fetching insight status:", error);
+      res.status(500).json({ message: "Failed to fetch insight status" });
+    }
+  });
+
   // ============ Auth Routes (simple for now) ============
   
   // Register user

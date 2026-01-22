@@ -4,6 +4,7 @@ import session from "express-session";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic } from "./vite";
 import { startWorker } from "./job-worker";
+import { startInsightWorker } from "./insight-worker";
 
 const app = express();
 
@@ -97,7 +98,8 @@ app.use((req, res, next) => {
   }, () => {
     console.log(`Server running on port ${port}`);
     
-    // Start the job queue worker
+    // Start the job queue workers
     startWorker();
+    startInsightWorker();
   });
 })();
