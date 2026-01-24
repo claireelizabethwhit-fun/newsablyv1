@@ -1140,8 +1140,8 @@ async function fetchReportArticleSummaries(params: FetchReportArticleSummariesPa
       return createResponse(400, { report_run_id: null, items: [] }, warnings, errors, notes);
     }
 
-    // Apply server defaults: max_items defaults to 250, clamp to [1..500]
-    const maxItems = clamp(max_items ?? 250, 1, 500);
+    // Apply server defaults: max_items defaults to 20, clamp to [1..500]
+    const maxItems = clamp(max_items ?? 20, 1, 500);
 
     // Query the database
     const summaries = await storage.getArticleSummariesForInsightAgent(report_run_id, maxItems);
