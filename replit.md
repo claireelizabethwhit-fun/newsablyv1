@@ -61,7 +61,7 @@ The app uses two OpenAI-powered agents:
   - **Model**: gpt-4o generates executive summary, key takeaways, and watched changes
   - **Verification**: Worker confirms report output stored before marking job completed
   - **Rate Limit Handling**: Exponential backoff with jitter for 429 errors (base=2s, max=30s, jitter=0-1s, max_retries=5)
-  - **Trigger Delay**: 1 second delay after source scrolling completes before enqueueing insight job
+  - **Trigger Delay**: 45 second delay after source scrolling completes before enqueueing insight job (to avoid OpenAI rate limits)
 
 ### Job Queue System
 The app uses a background job queue to trigger the source_scrolling agent:
@@ -117,7 +117,7 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
   - `store_article_summary` - Store ONE article summary to database. Required: report_id, run_id, source.name, article.url, article.title, article.summary. Optional fields have server defaults.
   - `list_article_summaries` - List stored summaries for a report/run. Required: report_id, run_id.
 - **Available Tools (Insight Agent)**:
-  - `fetch_report_article_summaries` - Fetch top article summaries for a report run. Required: report_run_id. Optional: max_items (1-500, default 20). Returns summaries ordered by relevance_score DESC, then published_at DESC. Response fields: id, source_name, title, published_at, topics, relevance_score, summary.
+  - `fetch_report_article_summaries` - Fetch top article summaries for a report run. Required: report_run_id. Optional: max_items (1-500, default 18). Returns summaries ordered by relevance_score DESC, then published_at DESC. Response fields: id, summary, published_at.
   - `upsert_report_output` - Upsert (insert or update) Insight Agent final output. Required: schema_version, request_context.reportRunId, output object. Validates strict string lengths and array sizes. Returns { data: { id } } on success.
 - **Available Tools (Phase 2 - Placeholder)**:
   - `fetch_sitemap_urls` - Fetch URLs from sitemaps

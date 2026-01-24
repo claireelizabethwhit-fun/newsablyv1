@@ -1140,21 +1140,17 @@ async function fetchReportArticleSummaries(params: FetchReportArticleSummariesPa
       return createResponse(400, { report_run_id: null, items: [] }, warnings, errors, notes);
     }
 
-    // Apply server defaults: max_items defaults to 20, clamp to [1..500]
-    const maxItems = clamp(max_items ?? 20, 1, 500);
+    // Apply server defaults: max_items defaults to 18, clamp to [1..500]
+    const maxItems = clamp(max_items ?? 18, 1, 500);
 
     // Query the database
     const summaries = await storage.getArticleSummariesForInsightAgent(report_run_id, maxItems);
 
-    // Transform to contract format - only relevant fields for insight agent
+    // Transform to contract format - minimal fields for insight agent to reduce token usage
     const items = summaries.map(s => ({
       id: `summary_${s.id}`,
-      source_name: s.sourceName ?? "",
-      title: s.title ?? "",
-      published_at: s.publishedAt ?? "",
-      topics: s.topics ?? [],
-      relevance_score: s.relevanceScore ?? 0,
       summary: s.summary ?? "",
+      published_at: s.publishedAt ?? "",
     }));
 
     notes.push(`Retrieved ${items.length} article summaries for report_run_id ${report_run_id}`);
