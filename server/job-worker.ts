@@ -512,6 +512,8 @@ async function processJob(job: SourceScrollingJob, workerId: string): Promise<vo
       // Trigger insight agent when all 5 sources complete successfully
       if (completedCount === 5) {
         console.log(`[WORKER ${workerId}] All 5 sources completed - enqueueing insight job for report ${report.id}`);
+        // Brief delay to ensure article summaries are fully committed before insight agent fetches them
+        await new Promise(resolve => setTimeout(resolve, 1000));
         try {
           const insightJob = await storage.enqueueInsightJob({
             userId: job.userId,

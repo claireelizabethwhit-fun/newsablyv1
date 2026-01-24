@@ -26,7 +26,23 @@ const INSIGHT_WORKER_CONFIG = {
   POLL_INTERVAL_MS: 10_000,
   JOBS_PER_TICK: 1,
   HEARTBEAT_INTERVAL_MS: 30_000,
+  // Exponential backoff config for rate limit handling
+  BACKOFF_BASE_MS: 2_000,       // Base delay: 2 seconds
+  BACKOFF_MAX_MS: 30_000,       // Max delay: 30 seconds
+  BACKOFF_JITTER_MS: 1_000,     // Random jitter: 0-1 second
+  MAX_RETRIES: 5,               // Max retry attempts per job
 };
+
+function calculateBackoffDelay(attempt: number): number {
+  // Formula: min(base * 2^attempt + random(0..jitter), maxDelay)
+  const exponentialDelay = INSIGHT_WORKER_CONFIG.BACKOFF_BASE_MS * Math.pow(2, attempt);
+  const jitter = Math.random() * INSIGHT_WORKER_CONFIG.BACKOFF_JITTER_MS;
+  return Math.min(exponentialDelay + jitter, INSIGHT_WORKER_CONFIG.BACKOFF_MAX_MS);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 
 interface InsightAgentPayload {
   schema_version: string;
@@ -152,7 +168,14 @@ Time window: ${payload.time_window.start_date} to ${payload.time_window.end_date
 CRITICAL: You MUST call upsert_report_output after analyzing the articles. The task is not complete until you save the output.`;
 }
 
-async function callInsightAgent(payload: InsightAgentPayload): Promise<{ success: boolean; runId?: string; error?: string }> {
+interface InsightAgentResult {
+  success: boolean;
+  runId?: string;
+  error?: string;
+  isRateLimited?: boolean;
+}
+
+async function callInsightAgent(payload: InsightAgentPayload): Promise<InsightAgentResult> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     return { success: false, error: "OPENAI_API_KEY not configured" };
@@ -198,8 +221,13 @@ async function callInsightAgent(payload: InsightAgentPayload): Promise<{ success
 
     if (!response.ok) {
       const errorText = await response.text();
+      const isRateLimited = response.status === 429;
       console.error(`[INSIGHT_WORKER] OpenAI API error: ${response.status} - ${errorText}`);
-      return { success: false, error: `OpenAI API error: ${response.status}` };
+      return { 
+        success: false, 
+        error: `OpenAI API error: ${response.status}`,
+        isRateLimited
+      };
     }
 
     const result = await response.json();
@@ -245,30 +273,54 @@ async function processInsightJob(job: InsightJob, workerId: string): Promise<voi
       throw new Error(`User profile not found for user ${job.userId}`);
     }
 
-    const requestId = generateUUID();
-    const payload = buildInsightAgentPayload(requestId, job, profile);
-
-    console.log(`[INSIGHT_WORKER ${workerId}] Calling insight agent with request_id: ${requestId}`);
+    // Retry loop with exponential backoff for rate limits
+    let attempt = 0;
+    let lastError: string | undefined;
     
-    const result = await callInsightAgent(payload);
+    while (attempt < INSIGHT_WORKER_CONFIG.MAX_RETRIES) {
+      const requestId = generateUUID();
+      const payload = buildInsightAgentPayload(requestId, job, profile);
 
-    if (result.success) {
-      // Verify that the agent actually stored the output
-      const output = await storage.getReportOutput(job.reportRunId);
+      console.log(`[INSIGHT_WORKER ${workerId}] Calling insight agent (attempt ${attempt + 1}/${INSIGHT_WORKER_CONFIG.MAX_RETRIES}) with request_id: ${requestId}`);
       
-      if (output) {
-        await storage.completeInsightJob(job.id, result.runId);
-        console.log(`[INSIGHT_WORKER ${workerId}] Insight job ${job.id} completed successfully with output`);
-      } else {
-        // Agent completed but didn't store output - mark as failed
-        const errorMsg = "Agent completed but did not store report output";
-        console.error(`[INSIGHT_WORKER ${workerId}] ${errorMsg}`);
-        await storage.failInsightJob(job.id, errorMsg);
+      const result = await callInsightAgent(payload);
+
+      if (result.success) {
+        // Verify that the agent actually stored the output
+        const output = await storage.getReportOutput(job.reportRunId);
+        
+        if (output) {
+          await storage.completeInsightJob(job.id, result.runId);
+          console.log(`[INSIGHT_WORKER ${workerId}] Insight job ${job.id} completed successfully with output`);
+          return; // Success - exit the function
+        } else {
+          // Agent completed but didn't store output - mark as failed (don't retry)
+          const errorMsg = "Agent completed but did not store report output";
+          console.error(`[INSIGHT_WORKER ${workerId}] ${errorMsg}`);
+          await storage.failInsightJob(job.id, errorMsg);
+          return;
+        }
       }
-    } else {
-      await storage.failInsightJob(job.id, result.error || "Unknown error");
-      console.error(`[INSIGHT_WORKER ${workerId}] Insight job ${job.id} failed: ${result.error}`);
+      
+      // Check if this is a rate limit error - if so, apply backoff and retry
+      if (result.isRateLimited && attempt < INSIGHT_WORKER_CONFIG.MAX_RETRIES - 1) {
+        const backoffMs = calculateBackoffDelay(attempt);
+        console.log(`[INSIGHT_WORKER ${workerId}] Rate limited (429). Backing off ${Math.round(backoffMs / 1000)}s before retry ${attempt + 2}/${INSIGHT_WORKER_CONFIG.MAX_RETRIES}`);
+        await sleep(backoffMs);
+        attempt++;
+        lastError = result.error;
+        continue;
+      }
+      
+      // Non-rate-limit error or max retries reached - fail immediately
+      lastError = result.error;
+      break;
     }
+    
+    // All retries exhausted or non-retryable error
+    await storage.failInsightJob(job.id, lastError || "Unknown error after retries");
+    console.error(`[INSIGHT_WORKER ${workerId}] Insight job ${job.id} failed after ${attempt + 1} attempts: ${lastError}`);
+    
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : "Unknown error";
     console.error(`[INSIGHT_WORKER ${workerId}] Error processing insight job ${job.id}:`, error);
