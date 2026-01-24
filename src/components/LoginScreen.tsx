@@ -157,8 +157,8 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
       <div className="absolute bottom-0 left-0 w-80 h-80 bg-gradient-to-tr from-blue-100/30 to-transparent rounded-full blur-3xl" />
       
       <div className="flex-1 flex flex-col items-center justify-center px-6 relative z-10">
-        <div className="w-full max-w-md space-y-8 animate-fadeIn">
-          <div className="text-center space-y-6">
+        <div className="w-full max-w-md space-y-5 animate-fadeIn">
+          <div className="text-center space-y-4">
             <div className="w-20 h-20 bg-[#1F6FEB] rounded-3xl flex items-center justify-center shadow-lg shadow-[#1F6FEB]/30 mx-auto">
               <Newspaper className="w-10 h-10 text-white" />
             </div>
