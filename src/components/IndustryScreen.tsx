@@ -143,7 +143,7 @@ export function IndustryScreen({
           <AlertDialogHeader>
             <AlertDialogTitle>Coming Soon</AlertDialogTitle>
             <AlertDialogDescription className="text-base">
-              We're unfortunately not able to support other industries at this time. Please check back in a couple of weeks or select the closest industry to your needs.
+              We're unfortunately not able to support other industries at this time. Please check back in a couple of weeks or select the closest available industry to your needs.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
