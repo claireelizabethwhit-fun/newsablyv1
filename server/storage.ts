@@ -19,7 +19,7 @@ import {
   type InsightJob, type InsertInsightJob
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, inArray, lt, isNull, or, sql, asc } from "drizzle-orm";
+import { eq, desc, and, inArray, lt, gte, isNull, or, sql, asc } from "drizzle-orm";
 
 // Job trigger types with priority
 export type JobTriggerType = 'onboarding' | 'preferences_update' | 'weekly';
@@ -138,6 +138,7 @@ export interface IStorage {
   
   // Source Scrolling Jobs (Job Queue)
   enqueueJob(userId: number, triggerType: JobTriggerType, scheduledFor?: Date): Promise<SourceScrollingJob | null>;
+  getDailyJobCount(userId: number, triggerType: JobTriggerType): Promise<number>;
   claimJobs(workerId: string, limit?: number): Promise<SourceScrollingJob[]>;
   updateJobHeartbeat(jobId: number): Promise<void>;
   completeJob(jobId: number, data: {
@@ -604,8 +605,37 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Source Scrolling Jobs (Job Queue)
+  
+  async getDailyJobCount(userId: number, triggerType: JobTriggerType): Promise<number> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    
+    const result = await db.select({ count: sql<number>`count(*)::int` })
+      .from(sourceScrollingJobs)
+      .where(and(
+        eq(sourceScrollingJobs.userId, userId),
+        eq(sourceScrollingJobs.triggerType, triggerType),
+        gte(sourceScrollingJobs.scheduledFor, today),
+        lt(sourceScrollingJobs.scheduledFor, tomorrow)
+      ));
+    
+    return result[0]?.count ?? 0;
+  }
+  
   async enqueueJob(userId: number, triggerType: JobTriggerType, scheduledFor: Date = new Date()): Promise<SourceScrollingJob | null> {
     const priority = TRIGGER_PRIORITY[triggerType];
+    const MAX_DAILY_JOBS = 3;
+    
+    // Check daily limit for preferences_update jobs
+    if (triggerType === 'preferences_update') {
+      const dailyCount = await this.getDailyJobCount(userId, triggerType);
+      if (dailyCount >= MAX_DAILY_JOBS) {
+        console.log(`[JOB QUEUE] User ${userId} reached daily limit of ${MAX_DAILY_JOBS} ${triggerType} jobs`);
+        return null;
+      }
+    }
     
     try {
       const [job] = await db.insert(sourceScrollingJobs)
@@ -616,12 +646,11 @@ export class DatabaseStorage implements IStorage {
           scheduledFor,
           status: 'queued',
         })
-        .onConflictDoNothing()
         .returning();
       
       return job || null;
     } catch (error) {
-      // Handle unique constraint violation (idempotency)
+      // Handle unique constraint violation (idempotency) - still needed for edge cases
       const errorMsg = (error as Error).message || '';
       if (errorMsg.includes('duplicate') || errorMsg.includes('unique')) {
         return null;

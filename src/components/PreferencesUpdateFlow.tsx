@@ -5,9 +5,16 @@ import { RoleScreen } from './RoleScreen';
 import { GeographyScreen } from './GeographyScreen';
 import { OnboardingLayout } from './OnboardingLayout';
 import { Button } from './ui/button';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, AlertTriangle } from 'lucide-react';
 
 type UpdateStep = 'industry' | 'interests' | 'role' | 'geography' | 'confirm';
+
+interface DailyRunsInfo {
+  count: number;
+  maxDaily: number;
+  remaining: number;
+  canRun: boolean;
+}
 
 interface PreferencesUpdateFlowProps {
   onComplete: () => void;
@@ -27,6 +34,8 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [showWarning, setShowWarning] = useState(false);
+  const [dailyRunsInfo, setDailyRunsInfo] = useState<DailyRunsInfo | null>(null);
 
   const [selectedIndustry, setSelectedIndustry] = useState('');
   const [otherIndustry, setOtherIndustry] = useState('');
@@ -85,8 +94,44 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
     );
   };
 
-  const handleConfirmUpdate = async () => {
+  const checkDailyLimitAndProceed = async () => {
     setIsSubmitting(true);
+    setError('');
+    
+    try {
+      const runsResponse = await fetch('/api/jobs/daily-runs-count', {
+        credentials: 'include'
+      });
+      
+      if (!runsResponse.ok) {
+        await savePreferences();
+        return;
+      }
+      
+      const runsInfo: DailyRunsInfo = await runsResponse.json();
+      setDailyRunsInfo(runsInfo);
+      
+      if (!runsInfo.canRun) {
+        setError(`You've reached the daily limit of ${runsInfo.maxDaily} preference updates. Please try again tomorrow.`);
+        setIsSubmitting(false);
+        return;
+      }
+      
+      if (runsInfo.count > 0) {
+        setShowWarning(true);
+        setIsSubmitting(false);
+        return;
+      }
+      
+      await savePreferences();
+    } catch (err) {
+      await savePreferences();
+    }
+  };
+
+  const savePreferences = async () => {
+    setIsSubmitting(true);
+    setShowWarning(false);
     setError('');
     
     try {
@@ -114,6 +159,10 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleConfirmUpdate = async () => {
+    await checkDailyLimitAndProceed();
   };
 
   if (isLoading) {
@@ -268,6 +317,41 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
           >
             {isSubmitting ? 'Saving...' : 'Confirm Updates'}
           </Button>
+
+        {showWarning && dailyRunsInfo && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl animate-fadeIn">
+              <div className="flex items-start gap-4 mb-4">
+                <div className="w-12 h-12 bg-amber-100 rounded-full flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-6 h-6 text-amber-600" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-[#0F172A] mb-1">Update Again?</h3>
+                  <p className="text-[#64748B] text-sm">
+                    You've already updated your preferences {dailyRunsInfo.count} {dailyRunsInfo.count === 1 ? 'time' : 'times'} today. 
+                    You have {dailyRunsInfo.remaining} {dailyRunsInfo.remaining === 1 ? 'update' : 'updates'} remaining for today.
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <Button
+                  onClick={() => setShowWarning(false)}
+                  variant="outline"
+                  className="flex-1 h-11 rounded-full border-[#E2E8F0]"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={savePreferences}
+                  disabled={isSubmitting}
+                  className="flex-1 h-11 rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#14B8A6]"
+                >
+                  {isSubmitting ? 'Saving...' : 'Continue'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
           <Button
             onClick={() => setCurrentStep('geography')}
             variant="ghost"

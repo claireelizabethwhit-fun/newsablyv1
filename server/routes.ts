@@ -17,7 +17,7 @@ async function enqueueJobAsync(userId: number, triggerType: JobTriggerType): Pro
     if (job) {
       console.log(`[JOB QUEUE] Enqueued ${triggerType} job ${job.id} for user ${userId}`);
     } else {
-      console.log(`[JOB QUEUE] Skipped duplicate ${triggerType} job for user ${userId}`);
+      console.log(`[JOB QUEUE] Skipped ${triggerType} job for user ${userId} (daily limit reached or duplicate)`);
     }
   } catch (error) {
     console.error(`[JOB QUEUE] Failed to enqueue ${triggerType} job for user ${userId}:`, error);
@@ -1064,6 +1064,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error scheduling weekly jobs:", error);
       res.status(500).json({ message: "Failed to schedule weekly jobs" });
+    }
+  });
+
+  // Get daily preferences update count for current user
+  app.get("/api/jobs/daily-runs-count", isAuthenticated, async (req, res) => {
+    try {
+      const userId = req.user!.id;
+      const count = await storage.getDailyJobCount(userId, 'preferences_update');
+      const maxDaily = 3;
+      res.json({ 
+        count, 
+        maxDaily,
+        remaining: Math.max(0, maxDaily - count),
+        canRun: count < maxDaily
+      });
+    } catch (error) {
+      console.error("Error getting daily runs count:", error);
+      res.status(500).json({ message: "Failed to get daily runs count" });
     }
   });
 
