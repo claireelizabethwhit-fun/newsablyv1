@@ -73,7 +73,7 @@ The app uses a background job queue to trigger the source_scrolling agent:
 
 **Job Table:** `source_scrolling_jobs`
 - Locking: `locked_at`, `locked_by` columns prevent duplicate processing
-- Idempotency: Unique index on `(user_id, trigger_type, scheduled_for::date)` prevents duplicate jobs
+- Daily Limit: Users can run up to 3 `preferences_update` jobs per day; frontend shows warning after first run and blocks at limit
 - Retry: `max_attempts` (default 3), `next_retry_at` with exponential backoff
 - Heartbeat: `heartbeat_at` column updated during long runs; stuck jobs (>5 min) auto-reset
 - Source results: JSONB column tracks per-source success/failure
