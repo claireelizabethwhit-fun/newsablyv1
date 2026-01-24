@@ -1147,8 +1147,10 @@ async function fetchReportArticleSummaries(params: FetchReportArticleSummariesPa
     const summaries = await storage.getArticleSummariesForInsightAgent(report_run_id, maxItems);
 
     // Transform to contract format - minimal fields for insight agent to reduce token usage
+    // Keep source_name as it's needed for sourcesUsed output
     const items = summaries.map(s => ({
       id: `summary_${s.id}`,
+      source_name: s.sourceName ?? "",
       summary: s.summary ?? "",
       published_at: s.publishedAt ?? "",
     }));

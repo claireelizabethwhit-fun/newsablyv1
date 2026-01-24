@@ -117,7 +117,7 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
   - `store_article_summary` - Store ONE article summary to database. Required: report_id, run_id, source.name, article.url, article.title, article.summary. Optional fields have server defaults.
   - `list_article_summaries` - List stored summaries for a report/run. Required: report_id, run_id.
 - **Available Tools (Insight Agent)**:
-  - `fetch_report_article_summaries` - Fetch top article summaries for a report run. Required: report_run_id. Optional: max_items (1-500, default 18). Returns summaries ordered by relevance_score DESC, then published_at DESC. Response fields: id, summary, published_at.
+  - `fetch_report_article_summaries` - Fetch top article summaries for a report run. Required: report_run_id. Optional: max_items (1-500, default 18). Returns summaries ordered by relevance_score DESC, then published_at DESC. Response fields: id, source_name, summary, published_at.
   - `upsert_report_output` - Upsert (insert or update) Insight Agent final output. Required: schema_version, request_context.reportRunId, output object. Validates strict string lengths and array sizes. Returns { data: { id } } on success.
 - **Available Tools (Phase 2 - Placeholder)**:
   - `fetch_sitemap_urls` - Fetch URLs from sitemaps
