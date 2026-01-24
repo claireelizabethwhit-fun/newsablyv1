@@ -157,23 +157,23 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
       <div className="absolute bottom-0 left-0 w-80 h-80 bg-gradient-to-tr from-blue-100/30 to-transparent rounded-full blur-3xl" />
       
       <div className="flex-1 flex flex-col items-center justify-center px-6 relative z-10">
-        <div className="w-full max-w-md space-y-5 animate-fadeIn">
-          <div className="text-center space-y-4">
-            <div className="w-20 h-20 bg-[#1F6FEB] rounded-3xl flex items-center justify-center shadow-lg shadow-[#1F6FEB]/30 mx-auto">
-              <Newspaper className="w-10 h-10 text-white" />
+        <div className="w-full max-w-md space-y-3 animate-fadeIn">
+          <div className="text-center space-y-2">
+            <div className="w-16 h-16 bg-[#1F6FEB] rounded-2xl flex items-center justify-center shadow-lg shadow-[#1F6FEB]/30 mx-auto">
+              <Newspaper className="w-8 h-8 text-white" />
             </div>
             
-            <div className="space-y-2">
-              <h1 className="text-[#0F172A] font-semibold" style={{ fontSize: '36px', lineHeight: '1.2' }}>
+            <div className="space-y-1">
+              <h1 className="text-[#0F172A] font-semibold" style={{ fontSize: '32px', lineHeight: '1.2' }}>
                 Welcome to Newsably
               </h1>
-              <p className="text-[#64748B] text-lg">
+              <p className="text-[#64748B] text-base">
                 Your personalized news intelligence platform
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <label className="text-[#0F172A] text-sm font-medium">Email</label>
               <Input
@@ -216,12 +216,12 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
             <Button
               type="submit"
               disabled={!canSubmit || isLoading}
-              className="w-full h-14 bg-[#1F6FEB] hover:bg-[#1a5fd4] text-white rounded-2xl text-lg font-medium shadow-lg shadow-[#1F6FEB]/30 transition-all disabled:opacity-50"
+              className="w-full h-12 bg-[#1F6FEB] hover:bg-[#1a5fd4] text-white rounded-2xl text-base font-medium shadow-lg shadow-[#1F6FEB]/30 transition-all disabled:opacity-50"
             >
               {isLoading ? 'Signing in...' : 'Log In'}
             </Button>
 
-            <div className="text-center">
+            <div className="text-center -mt-1">
               <button
                 type="button"
                 onClick={() => setShowForgotPassword(true)}
@@ -232,7 +232,7 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
             </div>
           </form>
 
-          <div className="relative -mt-2">
+          <div className="relative -mt-3">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-[#E2E8F0]"></div>
             </div>
@@ -246,7 +246,7 @@ export function LoginScreen({ onLogin, onTryFree, isLoading = false, error }: Lo
           <button
             type="button"
             onClick={onTryFree}
-            className="w-full h-14 rounded-2xl text-lg font-medium transition-all cursor-pointer outline-none focus:outline-none"
+            className="w-full h-12 rounded-2xl text-base font-medium transition-all cursor-pointer outline-none focus:outline-none"
             style={{
               border: '2px solid #2DD4BF',
               backgroundColor: 'transparent',
