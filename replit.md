@@ -60,6 +60,8 @@ The app uses two OpenAI-powered agents:
   - **MCP Tools**: Calls `fetch_report_article_summaries` then `upsert_report_output`
   - **Model**: gpt-4o generates executive summary, key takeaways, and watched changes
   - **Verification**: Worker confirms report output stored before marking job completed
+  - **Rate Limit Handling**: Exponential backoff with jitter for 429 errors (base=2s, max=30s, jitter=0-1s, max_retries=5)
+  - **Trigger Delay**: 1 second delay after source scrolling completes before enqueueing insight job
 
 ### Job Queue System
 The app uses a background job queue to trigger the source_scrolling agent:
