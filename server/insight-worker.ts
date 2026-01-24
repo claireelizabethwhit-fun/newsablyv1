@@ -335,6 +335,12 @@ let insightWorkerInterval: ReturnType<typeof setInterval> | null = null;
 
 async function insightWorkerTick(workerId: string): Promise<void> {
   try {
+    // First, clean up any stuck jobs (from crashed workers or server redeploys)
+    const cleanedUp = await storage.cleanupStuckInsightJobs(5);
+    if (cleanedUp > 0) {
+      console.log(`[INSIGHT_WORKER ${workerId}] Cleaned up ${cleanedUp} stuck insight jobs`);
+    }
+    
     const jobs = await storage.claimInsightJobs(workerId, INSIGHT_WORKER_CONFIG.JOBS_PER_TICK);
     
     if (jobs.length === 0) {

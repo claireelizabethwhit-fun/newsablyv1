@@ -983,6 +983,26 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
     return job || undefined;
   }
+
+  async cleanupStuckInsightJobs(staleMinutes: number = 5): Promise<number> {
+    const staleThreshold = new Date(Date.now() - staleMinutes * 60 * 1000);
+    
+    const result = await db.execute(sql`
+      UPDATE insight_jobs
+      SET 
+        status = 'queued',
+        locked_at = NULL,
+        locked_by = NULL,
+        next_retry_at = NOW() + INTERVAL '1 minute',
+        last_error = 'Job timed out (worker likely crashed or server redeployed)',
+        updated_at = NOW()
+      WHERE status = 'running'
+        AND locked_at < ${staleThreshold}
+      RETURNING id
+    `);
+    
+    return (result.rows || []).length;
+  }
 }
 
 export const storage = new DatabaseStorage();
