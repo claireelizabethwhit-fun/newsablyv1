@@ -1,7 +1,17 @@
+import { useState } from 'react';
 import { OnboardingLayout } from './OnboardingLayout';
 import { BubbleSelect } from './BubbleSelect';
 import { Button } from './ui/button';
 import { Building2 } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
 
 interface IndustryScreenProps {
   selectedIndustry: string;
@@ -35,6 +45,16 @@ export function IndustryScreen({
   onNext,
   onBack
 }: IndustryScreenProps) {
+  const [showOtherDialog, setShowOtherDialog] = useState(false);
+
+  const handleIndustrySelect = (industry: string) => {
+    if (industry === 'Other') {
+      setShowOtherDialog(true);
+    } else {
+      onSelectIndustry(industry);
+    }
+  };
+
   const canProceed = selectedIndustry !== '' && 
     (selectedIndustry !== 'Other' || otherIndustry.trim() !== '');
 
@@ -58,9 +78,9 @@ export function IndustryScreen({
           <BubbleSelect
             options={industries}
             selectedValues={selectedIndustry ? [selectedIndustry] : []}
-            onSelect={onSelectIndustry}
+            onSelect={handleIndustrySelect}
             multiSelect={false}
-            showOther={true}
+            showOther={false}
             otherValue={otherIndustry}
             onOtherChange={onOtherIndustryChange}
           />
@@ -117,6 +137,25 @@ export function IndustryScreen({
           animation: fadeIn 0.5s ease-out;
         }
       `}</style>
+
+      <AlertDialog open={showOtherDialog} onOpenChange={setShowOtherDialog}>
+        <AlertDialogContent className="max-w-md rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Coming Soon</AlertDialogTitle>
+            <AlertDialogDescription className="text-base">
+              We're unfortunately not able to support other industries at this time. Please check back in a couple of weeks or select the closest industry to your needs.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction 
+              onClick={() => setShowOtherDialog(false)}
+              className="bg-[#1F6FEB] hover:bg-[#1a5fd4] rounded-xl"
+            >
+              Got it
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </OnboardingLayout>
   );
 }
