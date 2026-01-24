@@ -122,23 +122,32 @@ function buildInsightAgentPayload(
 function buildInsightAgentInstructions(payload: InsightAgentPayload): string {
   return `You are an insight agent for Newsably, a news intelligence platform. Your job is to analyze article summaries and generate actionable insights for product managers.
 
-IMPORTANT: You MUST call both tools in sequence:
-1. First call fetch_report_article_summaries to get articles
-2. Then call upsert_report_output to save your analysis
+## MANDATORY: You MUST call BOTH tools
+
+Your task is NOT complete until you have called BOTH of these tools:
+1. fetch_report_article_summaries - to get the articles
+2. upsert_report_output - to save your analysis
+
+If you do not call upsert_report_output, the user will see NO insights and the job will FAIL. You MUST call it even if you only have a few articles.
 
 ## Step 1: Fetch Articles
 Call fetch_report_article_summaries with:
 - report_run_id: ${payload.request_context.reportRunId}
 
-## Step 2: Analyze and Store
-After receiving the articles, analyze them considering:
+## Step 2: Analyze and Store (REQUIRED - DO NOT SKIP)
+After receiving the articles, analyze them and IMMEDIATELY call upsert_report_output.
+
+Even if you receive only 1-2 articles, you MUST still call upsert_report_output with whatever insights you can generate.
+
+Context for analysis:
 - Industry: ${payload.profile.industry}
 - Industry Definition: ${payload.profile.industry_definition}
 - Subtopics: ${payload.profile.subtopics.join(", ")}
 - Role Level: ${payload.profile.role_level}
 - Exclusions: ${payload.profile.exclusions.join(", ") || "None"}
+- Time window: ${payload.time_window.start_date} to ${payload.time_window.end_date}
 
-Then call upsert_report_output with:
+Call upsert_report_output with this EXACT structure:
 {
   "schema_version": "v1",
   "request_context": {
@@ -158,14 +167,11 @@ Then call upsert_report_output with:
   }
 }
 
-Focus on insights that are:
-- Relevant to the user's industry and subtopics
-- Actionable for someone at the ${payload.profile.role_level} level
-- Based on patterns across multiple articles
-
-Time window: ${payload.time_window.start_date} to ${payload.time_window.end_date}
-
-CRITICAL: You MUST call upsert_report_output after analyzing the articles. The task is not complete until you save the output.`;
+CRITICAL REMINDERS:
+- You MUST call upsert_report_output. This is NON-NEGOTIABLE.
+- Even with few articles, generate whatever insights you can.
+- The sourcesUsed array should contain the source_name values from the articles.
+- Focus on insights actionable for someone at the ${payload.profile.role_level} level.`;
 }
 
 interface InsightAgentResult {
@@ -231,7 +237,7 @@ async function callInsightAgent(payload: InsightAgentPayload): Promise<InsightAg
     }
 
     const result = await response.json();
-    console.log(`[INSIGHT_WORKER] Insight agent call successful, response_id: ${result.id || 'unknown'}`);
+    console.log(`[INSIGHT_WORKER] Insight agent call successful, response_id: ${result.id || 'unknown'}, status: ${result.status || 'unknown'}`);
     
     // Check if the response includes tool calls
     const output = result.output || [];
@@ -241,11 +247,71 @@ async function callInsightAgent(payload: InsightAgentPayload): Promise<InsightAg
     const outputTypes = output.map((item: any) => item.type);
     console.log(`[INSIGHT_WORKER] Output types: ${JSON.stringify(outputTypes)}`);
     
+    // Log raw first few output items for schema debugging
+    if (output.length > 0) {
+      console.log(`[INSIGHT_WORKER] First output item keys: ${JSON.stringify(Object.keys(output[0]))}`);
+    }
+    
     // Check for mcp_call items - these indicate tool calls were made
+    // OpenAI Responses API may use different field names: name/tool_name, id/call_id
     const mcpCalls = output.filter((item: any) => item.type === 'mcp_call');
+    let foundUpsertCall = false;
+    
     if (mcpCalls.length > 0) {
-      const toolNames = mcpCalls.map((call: any) => call.name || 'unknown');
+      const toolNames = mcpCalls.map((call: any) => call.name || call.tool_name || 'unknown');
       console.log(`[INSIGHT_WORKER] MCP tools called: ${JSON.stringify(toolNames)}`);
+      
+      // Check if upsert_report_output was called
+      foundUpsertCall = toolNames.some((name: string) => name.includes('upsert_report_output'));
+      
+      // Log each MCP call with its result for detailed debugging
+      for (const call of mcpCalls) {
+        const callName = call.name || call.tool_name || 'unknown';
+        const callId = call.id || call.call_id || 'unknown';
+        console.log(`[INSIGHT_WORKER] MCP call: ${callName} (id: ${callId})`);
+        
+        // Log the call arguments if available
+        if (call.arguments) {
+          const argsStr = typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments);
+          console.log(`[INSIGHT_WORKER] MCP call ${callName} arguments: ${argsStr.substring(0, 300)}${argsStr.length > 300 ? '...[truncated]' : ''}`);
+        }
+        
+        // Look for corresponding mcp_call_output
+        const callOutput = output.find((item: any) => 
+          item.type === 'mcp_call_output' && (item.call_id === callId || item.id === callId)
+        );
+        if (callOutput) {
+          const outputContent = callOutput.output || callOutput.content || 'no output';
+          // Truncate long outputs for logging
+          const truncatedOutput = typeof outputContent === 'string' && outputContent.length > 500 
+            ? outputContent.substring(0, 500) + '...[truncated]' 
+            : JSON.stringify(outputContent).substring(0, 500);
+          console.log(`[INSIGHT_WORKER] MCP call ${callName} output: ${truncatedOutput}`);
+        } else {
+          console.log(`[INSIGHT_WORKER] MCP call ${callName} has no matching output in response`);
+        }
+      }
+    } else {
+      console.warn(`[INSIGHT_WORKER] No MCP calls were made by the agent`);
+      // Log all output items to debug what we got instead
+      for (let i = 0; i < Math.min(output.length, 3); i++) {
+        console.log(`[INSIGHT_WORKER] Output item ${i}: ${JSON.stringify(output[i]).substring(0, 300)}`);
+      }
+    }
+    
+    // Log whether we found the critical upsert call
+    console.log(`[INSIGHT_WORKER] upsert_report_output called: ${foundUpsertCall}`);
+    
+    // Log any message output from the agent
+    const messages = output.filter((item: any) => item.type === 'message');
+    for (const msg of messages) {
+      const content = msg.content || [];
+      for (const c of content) {
+        if (c.type === 'output_text' || c.type === 'text') {
+          const text = c.text || c.output_text || '';
+          console.log(`[INSIGHT_WORKER] Agent message: ${text.substring(0, 300)}${text.length > 300 ? '...[truncated]' : ''}`);
+        }
+      }
     }
     
     return { success: true, runId: result.id };
