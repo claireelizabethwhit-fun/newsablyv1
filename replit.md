@@ -160,9 +160,10 @@ The WhatsChangedCard component handles both legacy string arrays and structured 
 
 ### Authentication
 - Session-based authentication using express-session
+- **Session storage**: PostgreSQL via connect-pg-simple (table: `user_sessions`, auto-created)
 - Password hashing with bcrypt (10 salt rounds)
 - Protected routes use `isAuthenticated` middleware
-- Session stored server-side with secure cookie settings
+- Sessions persist across server restarts
 - **Password Reset**: Email-based password recovery via Resend
   - Tokens stored as SHA-256 hashes in `password_reset_tokens` table
   - Single-use tokens with 1-hour expiration
