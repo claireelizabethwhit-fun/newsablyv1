@@ -33,6 +33,7 @@
             "@radix-ui/react-toggle-group": "^1.1.2",
             "@radix-ui/react-tooltip": "^1.1.8",
             "@types/cheerio": "^0.22.35",
+            "@types/connect-pg-simple": "^7.0.3",
             "@types/react": "^19.2.8",
             "@types/react-dom": "^19.2.3",
             "bcrypt": "^6.0.0",

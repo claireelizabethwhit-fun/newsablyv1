@@ -1,12 +1,20 @@
 import express, { type Request, Response, NextFunction } from "express";
 import cors from "cors";
 import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
+import pg from "pg";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic } from "./vite";
 import { startWorker } from "./job-worker";
 import { startInsightWorker } from "./insight-worker";
 
 const app = express();
+
+// PostgreSQL session store setup
+const PgSession = connectPgSimple(session);
+const pgPool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+});
 
 // Trust proxy - required for secure cookies behind Replit's reverse proxy
 // This must be set before session middleware
@@ -30,6 +38,11 @@ app.use(express.urlencoded({ extended: false }));
 // Session configuration - works behind Replit's reverse proxy
 const isProduction = process.env.NODE_ENV === 'production';
 app.use(session({
+  store: new PgSession({
+    pool: pgPool,
+    tableName: 'user_sessions',
+    createTableIfMissing: true,
+  }),
   secret: process.env.SESSION_SECRET || 'newsably-secret-key-change-in-production',
   resave: false,
   saveUninitialized: false,
