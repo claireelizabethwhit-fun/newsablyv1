@@ -157,10 +157,16 @@ function buildAgentPayload(
   return payload;
 }
 
+interface SummarizeProfile {
+  subtopics: string[];
+  industry_definition: string;
+  industry_profile?: IndustryProfile;
+}
+
 async function summarizeArticle(
   articleText: string, 
   title: string, 
-  profile: { subtopics: string[]; industry_definition: string }
+  profile: SummarizeProfile
 ): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
@@ -168,6 +174,30 @@ async function summarizeArticle(
   }
 
   console.log(`[OPENAI] Calling API for article: ${title.slice(0, 50)}...`);
+  
+  // Build industry context from profile signals
+  let industryContext = "";
+  if (profile.industry_profile) {
+    const { must_have_signals, core_entities, adjacent_allow_list, exclude_signals } = profile.industry_profile;
+    
+    const contextParts: string[] = [];
+    if (must_have_signals?.length) {
+      contextParts.push(`Key signals to highlight: ${must_have_signals.join(", ")}`);
+    }
+    if (core_entities?.length) {
+      contextParts.push(`Important entities: ${core_entities.join(", ")}`);
+    }
+    if (adjacent_allow_list?.length) {
+      contextParts.push(`Related topics of interest: ${adjacent_allow_list.join(", ")}`);
+    }
+    if (exclude_signals?.length) {
+      contextParts.push(`Topics to de-emphasize: ${exclude_signals.join(", ")}`);
+    }
+    
+    if (contextParts.length > 0) {
+      industryContext = `\n\nIndustry Context:\n${contextParts.join("\n")}`;
+    }
+  }
   
   await openAISemaphore.acquire();
   
@@ -183,7 +213,7 @@ async function summarizeArticle(
         messages: [
           {
             role: "system",
-            content: `You are a news analyst helping product managers stay informed. Summarize articles concisely, highlighting key insights relevant to the ${profile.industry_definition} industry.`
+            content: `You are a news analyst helping product managers stay informed. Summarize articles concisely, highlighting key insights relevant to the ${profile.industry_definition} industry.${industryContext}`
           },
           {
             role: "user",
