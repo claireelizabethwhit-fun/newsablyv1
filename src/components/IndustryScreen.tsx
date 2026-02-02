@@ -27,16 +27,17 @@ interface IndustryScreenProps {
 const industries = [
   'Fintech',
   'Insurtech',
-  'HR Tech (work & productivity)',
+  'HR Tech',
   'HealthTech',
-  'MarTech and SalesTech',
+  'MarTech & SalesTech',
   'Climate Tech',
   'Supply Chain',
   'Infrastructure',
   'Social & Wellbeing',
   'Sports & Wearables',
   'Ecommerce',
-  'LegalTech'
+  'LegalTech',
+  'Other'
 ];
 
 export function IndustryScreen({

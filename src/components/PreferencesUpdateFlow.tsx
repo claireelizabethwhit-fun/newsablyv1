@@ -53,7 +53,7 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
         });
         if (response.ok) {
           const profile: UserProfile = await response.json();
-          const industries = ['Fintech', 'Insurtech', 'HR Tech (work & productivity)', 'HealthTech', 'MarTech and SalesTech', 'Climate Tech', 'Supply Chain', 'Infrastructure', 'Social & Wellbeing', 'Sports & Wearables', 'Ecommerce', 'LegalTech'];
+          const industries = ['Fintech', 'Insurtech', 'HR Tech', 'HealthTech', 'MarTech & SalesTech', 'Climate Tech', 'Supply Chain', 'Infrastructure', 'Social & Wellbeing', 'Sports & Wearables', 'Ecommerce', 'LegalTech', 'Other'];
           
           if (industries.includes(profile.industry)) {
             setSelectedIndustry(profile.industry);
