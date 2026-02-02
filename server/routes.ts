@@ -1111,8 +1111,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         status: "running",
       });
 
-      // Create source runs for industry sources (up to 5)
-      const sourcesToUse = industrySources.slice(0, 5);
+      // Create source runs for industry sources (up to 7)
+      const sourcesToUse = industrySources.slice(0, 7);
       for (const source of sourcesToUse) {
         await storage.createSourceRun({
           reportId: report.id,

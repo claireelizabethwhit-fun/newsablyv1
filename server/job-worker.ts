@@ -20,7 +20,8 @@ const WORKER_CONFIG = {
   MAX_CONCURRENT_OPENAI_CALLS: 10,
   STUCK_JOB_THRESHOLD_MINUTES: 5,
   HEARTBEAT_INTERVAL_MS: 30_000,
-  MIN_SOURCES_FOR_SUCCESS: 3,
+  MIN_SOURCES_FOR_SUCCESS: 4,
+  MAX_SOURCES_PER_JOB: 7,
 };
 
 class Semaphore {
@@ -427,7 +428,7 @@ async function processJob(job: Job, workerId: string): Promise<void> {
     status: "running",
   });
 
-  const sourceResults: SourceResult[] = sources.slice(0, 5).map((s) => ({
+  const sourceResults: SourceResult[] = sources.slice(0, WORKER_CONFIG.MAX_SOURCES_PER_JOB).map((s) => ({
     sourceId: s.id,
     sourceName: s.name,
     status: "pending" as const,
@@ -442,7 +443,7 @@ async function processJob(job: Job, workerId: string): Promise<void> {
   }, WORKER_CONFIG.HEARTBEAT_INTERVAL_MS);
 
   try {
-    const sourceRunPromises = sources.slice(0, 5).map(async (source, index) => {
+    const sourceRunPromises = sources.slice(0, WORKER_CONFIG.MAX_SOURCES_PER_JOB).map(async (source, index) => {
       const sourceRun = await storage.createSourceRun({
         reportId: report.id,
         sourceId: source.id,
@@ -491,7 +492,7 @@ async function processJob(job: Job, workerId: string): Promise<void> {
     const completedCount = sourceResults.filter((r) => r.status === "completed").length;
     const failedCount = sourceResults.filter((r) => r.status === "failed").length;
 
-    console.log(`[WORKER ${workerId}] Job ${job.id} finished: ${completedCount}/5 sources completed, ${failedCount}/5 failed`);
+    console.log(`[WORKER ${workerId}] Job ${job.id} finished: ${completedCount}/${WORKER_CONFIG.MAX_SOURCES_PER_JOB} sources completed, ${failedCount}/${WORKER_CONFIG.MAX_SOURCES_PER_JOB} failed`);
 
     if (completedCount >= WORKER_CONFIG.MIN_SOURCES_FOR_SUCCESS) {
       const status = failedCount > 0 ? "completed_with_errors" : "completed";
@@ -503,8 +504,8 @@ async function processJob(job: Job, workerId: string): Promise<void> {
       
       await storage.updateReportStatus(report.id, status === "completed" ? "complete" : "complete");
       
-      if (completedCount === 5) {
-        console.log(`[WORKER ${workerId}] All 5 sources completed - enqueueing insight job for report ${report.id} after 45s delay`);
+      if (completedCount === WORKER_CONFIG.MAX_SOURCES_PER_JOB) {
+        console.log(`[WORKER ${workerId}] All ${WORKER_CONFIG.MAX_SOURCES_PER_JOB} sources completed - enqueueing insight job for report ${report.id} after 45s delay`);
         await new Promise(resolve => setTimeout(resolve, 45000));
         try {
           const insightJob = await storage.enqueueJob(
@@ -527,7 +528,7 @@ async function processJob(job: Job, workerId: string): Promise<void> {
         .filter((r) => r.error)
         .map((r) => `${r.sourceName}: ${r.error}`)
         .join("; ");
-      await storage.failJob(job.id, `Only ${completedCount}/5 sources completed. Errors: ${errors}`, sourceResults);
+      await storage.failJob(job.id, `Only ${completedCount}/${WORKER_CONFIG.MAX_SOURCES_PER_JOB} sources completed. Errors: ${errors}`, sourceResults);
       
       await storage.updateReportStatus(report.id, "failed", errors);
     }

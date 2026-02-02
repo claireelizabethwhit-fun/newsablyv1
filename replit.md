@@ -88,8 +88,8 @@ The app uses a unified background job queue (`jobs` table) to trigger both sourc
 - Source scrolling worker (`job-worker.ts`): Polls for `agent_type='source_scrolling'` jobs every 10 seconds
 - Insight worker (`insight-worker.ts`): Polls for `agent_type='insight'` jobs every 10 seconds
 - Semaphore limits concurrent OpenAI API calls to 10 globally
-- Success criteria: ≥3/5 sources must complete for job to succeed
-- Status: `completed` (5/5), `completed_with_errors` (3-4/5), `failed` (<3/5)
+- Success criteria: ≥4/7 sources must complete for job to succeed
+- Status: `completed` (7/7), `completed_with_errors` (4-6/7), `failed` (<4/7)
 
 **Agent Payload Schema (sent to OpenAI workflow):**
 ```json
