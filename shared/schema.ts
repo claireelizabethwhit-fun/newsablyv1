@@ -37,6 +37,19 @@ export const sources = pgTable("sources", {
   isActive: boolean("is_active").default(true).notNull(),
 });
 
+// Industries table - industry profile data for agent context
+export const industries = pgTable("industries", {
+  id: serial("id").primaryKey(),
+  industry: varchar("industry", { length: 100 }).unique().notNull(),
+  mustHaveSignals: json("must_have_signals").$type<string[]>().default([]),
+  coreEntities: json("core_entities").$type<string[]>().default([]),
+  adjacentAllowList: json("adjacent_allow_list").$type<string[]>().default([]),
+  excludeSignals: json("exclude_signals").$type<string[]>().default([]),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 // Source-Industry mappings table - maps sources to industries with anchor/specialist status
 export const sourceIndustryMappings = pgTable("source_industry_mappings", {
   id: serial("id").primaryKey(),
