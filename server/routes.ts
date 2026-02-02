@@ -10,10 +10,10 @@ import { sendPasswordResetEmail } from "./email";
 import { createMcpServer, SSEServerTransport } from "./mcp-server";
 import { startWorker, enqueueWeeklyJobs } from "./job-worker";
 
-// Helper to enqueue job without blocking the request
+// Helper to enqueue source_scrolling job without blocking the request
 async function enqueueJobAsync(userId: number, triggerType: JobTriggerType): Promise<void> {
   try {
-    const job = await storage.enqueueJob(userId, triggerType);
+    const job = await storage.enqueueJob(userId, 'source_scrolling', triggerType);
     if (job) {
       console.log(`[JOB QUEUE] Enqueued ${triggerType} job ${job.id} for user ${userId}`);
     } else {
@@ -290,7 +290,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const reportsWithOutputs = await Promise.all(
         reports.map(async (report) => {
-          const output = await storage.getReportOutputByReport(report.id);
+          const output = await storage.getReportOutput(report.id);
           const articleSummaryCount = await storage.getArticleSummaryCountByReport(report.id);
           const hasOutputs = !!output?.executiveSummary || (output?.keyTakeaways?.length ?? 0) > 0;
           const hasSummariesOnly = !hasOutputs && articleSummaryCount > 0;
@@ -376,11 +376,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ============ Report Output Routes ============
   
-  // Get report output (final rendered report)
-  app.get("/api/report-output/:reportRunId", async (req, res) => {
+  // Get report output (final rendered report) - now uses reportId directly
+  app.get("/api/report-output/:reportId", async (req, res) => {
     try {
-      const reportRunId = parseInt(req.params.reportRunId);
-      const output = await storage.getReportOutput(reportRunId);
+      const reportId = parseInt(req.params.reportId);
+      const output = await storage.getReportOutput(reportId);
       if (!output) {
         return res.status(404).json({ message: "Report output not found" });
       }
@@ -401,7 +401,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "Not authenticated" });
       }
       
-      const reportId = parseInt(req.params.reportId);
+      const reportId = parseInt(String(req.params.reportId));
       const topicFilter = req.query.topic as string | undefined;
       const report = await storage.getReport(reportId);
       
@@ -413,31 +413,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      const summaries = await storage.getArticleSummariesByReport(reportId, topicFilter);
+      const topicFilterStr = typeof topicFilter === 'string' ? topicFilter : undefined;
+      const summaries = await storage.getArticleSummariesByReport(reportId, topicFilterStr);
       
-      // Get source progress info
-      const reportRuns = await storage.getReportRunsByReport(reportId);
-      const latestRun = reportRuns[0];
-      let sourceProgress = { completed: 0, total: 0, sources: [] as { name: string; status: string; articleCount: number }[] };
+      // Get source progress info from source_runs (now directly linked to reports)
+      const sourceRuns = await storage.getSourceRunsByReport(reportId);
+      const completedSources = sourceRuns.filter((sr: any) => sr.status === "ok" || sr.status === "completed" || sr.status === "failed");
       
-      if (latestRun) {
-        const sourceRuns = await storage.getSourceRunsByReportRun(latestRun.id);
-        const completedSources = sourceRuns.filter(sr => sr.status === "ok" || sr.status === "failed");
-        
-        sourceProgress = {
-          completed: completedSources.length,
-          total: sourceRuns.length,
-          sources: await Promise.all(sourceRuns.map(async (sr) => {
-            const source = await storage.getSource(sr.sourceId);
-            const srSummaries = await storage.getArticleSummariesBySourceRun(sr.id);
-            return {
-              name: source?.name || "Unknown",
-              status: sr.status || "queued",
-              articleCount: srSummaries.length
-            };
-          }))
-        };
-      }
+      const sourceProgress = {
+        completed: completedSources.length,
+        total: sourceRuns.length,
+        sources: await Promise.all(sourceRuns.map(async (sr: any) => {
+          const source = await storage.getSource(sr.sourceId);
+          const srSummaries = await storage.getArticleSummariesBySourceRun(sr.id);
+          return {
+            name: source?.name || "Unknown",
+            status: sr.status || "queued",
+            articleCount: srSummaries.length
+          };
+        }))
+      };
       
       res.json({
         summaries,
@@ -477,11 +472,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   
-  // Get article summaries for a report run
-  app.get("/api/summaries/:reportRunId", async (req, res) => {
+  // Get article summaries for a report (legacy endpoint - now uses reportId)
+  app.get("/api/summaries/:reportId", async (req, res) => {
     try {
-      const reportRunId = parseInt(req.params.reportRunId);
-      const summaries = await storage.getArticleSummariesByReportRun(reportRunId);
+      const reportId = parseInt(req.params.reportId);
+      const summaries = await storage.getArticleSummariesByReport(reportId);
       res.json(summaries);
     } catch (error) {
       console.error("Error fetching summaries:", error);
@@ -508,7 +503,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      const output = await storage.getReportOutputByReport(reportId);
+      const output = await storage.getReportOutput(reportId);
       if (!output) {
         return res.status(404).json({ message: "No insights available for this report" });
       }
@@ -539,7 +534,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      const insightJob = await storage.getLatestInsightJobForReport(reportId);
+      const insightJob = await storage.getLatestJobForReport(reportId, 'insight');
       
       if (!insightJob) {
         return res.json({ 
@@ -549,7 +544,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const output = insightJob.status === 'completed' 
-        ? await storage.getReportOutputByReport(reportId)
+        ? await storage.getReportOutput(reportId)
         : null;
       
       res.json({
@@ -1116,17 +1111,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         status: "running",
       });
 
-      // Create report run
-      const reportRun = await storage.createReportRun({
-        reportId: report.id,
-        status: "running",
-      });
-
       // Create source runs for industry sources (up to 5)
       const sourcesToUse = industrySources.slice(0, 5);
       for (const source of sourcesToUse) {
         await storage.createSourceRun({
-          reportRunId: reportRun.id,
+          reportId: report.id,
           sourceId: source.id,
           status: "queued",
         });
@@ -1134,11 +1123,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({
         report_id: report.id,
-        run_id: reportRun.id,
         status: "running",
       });
 
-      runReportOrchestration(report.id, reportRun.id).catch(err => {
+      runReportOrchestration(report.id).catch(err => {
         console.error("Background orchestration failed:", err);
       });
     } catch (error) {
@@ -1196,7 +1184,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Get the report output
-      const output = await storage.getReportOutputByReport(reportId);
+      const output = await storage.getReportOutput(reportId);
       if (!output) {
         return res.json({ status: "running" });
       }

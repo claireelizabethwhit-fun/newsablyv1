@@ -20,7 +20,6 @@ export const schemaVersionSchema = z.literal("v1").optional().describe(
 export const requestContextSchema = z.object({
   request_id: z.string().optional().describe("Request ID for tracing (optional, server generates UUID if missing)"),
   report_id: z.string().describe("Report ID (required)"),
-  run_id: z.string().describe("Run ID (required)"),
   source_run_id: z.string().optional().describe("Source run ID (optional)"),
 }).describe("Context for the request");
 
@@ -89,7 +88,6 @@ export const storeArticleSummaryInputSchema = z.object({
   request_context: z.object({
     request_id: z.string().optional().describe("Request ID for tracing (optional, server generates UUID)"),
     report_id: z.string().describe("Report ID (required)"),
-    run_id: z.string().describe("Run ID (required)"),
     source_run_id: z.string().optional().describe("Source run ID (optional)"),
   }).describe("Context for the request"),
   source: z.object({
@@ -117,7 +115,6 @@ export const listArticleSummariesInputSchema = z.object({
   schema_version: schemaVersionSchema,
   request_context: z.object({
     report_id: z.string().describe("Report ID (required)"),
-    run_id: z.string().describe("Run ID (required)"),
     source_run_id: z.string().optional().describe("Filter to specific source run (optional)"),
   }).describe("Context for the query"),
   limit: z.number().min(1).max(500).optional().describe("Max items to return (optional, default: 200, max: 500)"),
@@ -131,7 +128,7 @@ export type ListArticleSummariesInput = z.infer<typeof listArticleSummariesInput
 
 export const fetchReportArticleSummariesInputSchema = z.object({
   schema_version: schemaVersionSchema,
-  report_run_id: z.number().describe("Report run ID to fetch summaries for (required)"),
+  report_id: z.number().describe("Report ID to fetch summaries for (required)"),
   max_items: z.number().min(1).max(500).optional().describe("Max items to return (optional, default: 250, max: 500)"),
 });
 
@@ -153,8 +150,7 @@ export const upsertReportOutputInputSchema = z.object({
   schema_version: z.literal("v1").describe("Schema version (must be 'v1')"),
   request_context: z.object({
     request_id: z.string().optional().describe("Request ID for tracing (optional)"),
-    reportRunId: z.number().int().positive().describe("Report run ID (required, positive integer)"),
-    run_id: z.string().optional().describe("Run ID (optional)"),
+    reportId: z.number().int().positive().describe("Report ID (required, positive integer)"),
     insight_run_id: z.string().optional().describe("Insight run ID (optional)"),
   }).describe("Context for the request"),
   output: z.object({

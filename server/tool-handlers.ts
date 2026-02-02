@@ -836,7 +836,6 @@ export interface StoreArticleSummaryParams {
   request_context?: {
     request_id?: string;
     report_id?: string;
-    run_id?: string;
     source_run_id?: string;
   };
   source?: {
@@ -864,12 +863,9 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     const { request_context, source, article } = params;
 
     // Validate ONLY required fields (minimal required approach)
-    // Required: report_id, run_id, source.name, article.url, article.title, article.summary
+    // Required: report_id, source.name, article.url, article.title, article.summary
     if (!request_context?.report_id) {
       errors.push("request_context.report_id is required");
-    }
-    if (!request_context?.run_id) {
-      errors.push("request_context.run_id is required");
     }
     if (!source?.name) {
       errors.push("source.name is required");
@@ -910,7 +906,6 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     const normalizedContext = normalizeRequestContext({
       request_id: request_context!.request_id,
       report_id: request_context!.report_id!,
-      run_id: request_context!.run_id!,
       source_run_id: request_context!.source_run_id,
     });
 
@@ -930,14 +925,10 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
 
     // Validate ID fields are numeric integers (required for database FK columns)
     const reportIdResult = parseIntId(normalizedContext.report_id, "request_context.report_id");
-    const runIdResult = parseIntId(normalizedContext.run_id, "request_context.run_id");
     const sourceRunIdResult = parseOptionalIntId(normalizedContext.source_run_id, "request_context.source_run_id");
 
     if (reportIdResult.error) {
       errors.push(reportIdResult.error);
-    }
-    if (runIdResult.error) {
-      errors.push(runIdResult.error);
     }
     if (sourceRunIdResult.error) {
       errors.push(sourceRunIdResult.error);
@@ -949,7 +940,6 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     }
 
     const reportId = reportIdResult.value!;
-    const runId = runIdResult.value!;
     let sourceRunId = sourceRunIdResult.value;
 
     // Try to store with source_run_id first, fall back to null if FK constraint fails
@@ -957,7 +947,6 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     try {
       result = await storage.storeArticleSummary({
         reportId,
-        runId,
         sourceRunId: sourceRunId as number,
         requestId: normalizedContext.request_id,
         sourceName: source!.name!,
@@ -978,7 +967,6 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
         sourceRunId = null;
         result = await storage.storeArticleSummary({
           reportId,
-          runId,
           sourceRunId: null,
           requestId: normalizedContext.request_id,
           sourceName: source!.name!,
@@ -1019,7 +1007,6 @@ export interface ListArticleSummariesParams {
   schema_version?: string;
   request_context?: {
     report_id?: string;
-    run_id?: string;
     source_run_id?: string;
   };
   limit?: number;
@@ -1034,15 +1021,9 @@ export async function listArticleSummaries(params: ListArticleSummariesParams): 
   try {
     const { request_context } = params;
 
-    // schema_version is optional - server defaults to "v1"
-    // No validation needed
-
     // Validate ONLY required request_context fields
     if (!request_context?.report_id) {
       errors.push("request_context.report_id is required");
-    }
-    if (!request_context?.run_id) {
-      errors.push("request_context.run_id is required");
     }
 
     // Return all validation errors at once
@@ -1053,14 +1034,10 @@ export async function listArticleSummaries(params: ListArticleSummariesParams): 
 
     // Validate ID fields are numeric integers (required for database FK columns)
     const reportIdResult = parseIntId(request_context!.report_id!, "request_context.report_id");
-    const runIdResult = parseIntId(request_context!.run_id!, "request_context.run_id");
     const sourceRunIdResult = parseOptionalIntId(request_context?.source_run_id, "request_context.source_run_id");
 
     if (reportIdResult.error) {
       errors.push(reportIdResult.error);
-    }
-    if (runIdResult.error) {
-      errors.push(runIdResult.error);
     }
     if (sourceRunIdResult.error) {
       errors.push(sourceRunIdResult.error);
@@ -1074,12 +1051,10 @@ export async function listArticleSummaries(params: ListArticleSummariesParams): 
     // Apply server defaults: limit defaults to 200, max 500
     const limit = clampNumber(params.limit, 200, 500);
     const reportId = reportIdResult.value!;
-    const runId = runIdResult.value!;
     const sourceRunId = sourceRunIdResult.value;
 
     const items = await storage.listArticleSummaries({
       reportId,
-      runId,
       sourceRunId,
       limit,
     });
@@ -1106,7 +1081,7 @@ export async function listArticleSummaries(params: ListArticleSummariesParams): 
 // =============================================================================
 
 export interface FetchReportArticleSummariesParams {
-  report_run_id?: number;
+  report_id?: number;
   max_items?: number;
 }
 
@@ -1117,34 +1092,34 @@ async function fetchReportArticleSummaries(params: FetchReportArticleSummariesPa
   const notes: string[] = [];
 
   try {
-    const { report_run_id, max_items } = params;
+    const { report_id, max_items } = params;
 
     // Validate required field
-    if (report_run_id === undefined || report_run_id === null) {
-      errors.push("report_run_id is required");
+    if (report_id === undefined || report_id === null) {
+      errors.push("report_id is required");
       logToolCall("fetch_report_article_summaries", params, { 
         status_code: 400, 
         duration_ms: Date.now() - startTime, 
-        error_code: "missing_report_run_id" 
+        error_code: "missing_report_id" 
       });
-      return createResponse(400, { report_run_id: null, items: [] }, warnings, errors, notes);
+      return createResponse(400, { report_id: null, items: [] }, warnings, errors, notes);
     }
 
-    if (typeof report_run_id !== 'number' || !Number.isInteger(report_run_id) || report_run_id <= 0) {
-      errors.push("report_run_id must be a positive integer");
+    if (typeof report_id !== 'number' || !Number.isInteger(report_id) || report_id <= 0) {
+      errors.push("report_id must be a positive integer");
       logToolCall("fetch_report_article_summaries", params, { 
         status_code: 400, 
         duration_ms: Date.now() - startTime, 
-        error_code: "invalid_report_run_id" 
+        error_code: "invalid_report_id" 
       });
-      return createResponse(400, { report_run_id: null, items: [] }, warnings, errors, notes);
+      return createResponse(400, { report_id: null, items: [] }, warnings, errors, notes);
     }
 
     // Apply server defaults: max_items defaults to 18, clamp to [1..500]
     const maxItems = clamp(max_items ?? 18, 1, 500);
 
     // Query the database
-    const summaries = await storage.getArticleSummariesForInsightAgent(report_run_id, maxItems);
+    const summaries = await storage.getArticleSummariesForInsightAgent(report_id, maxItems);
 
     // Transform to contract format - minimal fields for insight agent to reduce token usage
     // Keep source_name as it's needed for sourcesUsed output
@@ -1155,15 +1130,15 @@ async function fetchReportArticleSummaries(params: FetchReportArticleSummariesPa
       published_at: s.publishedAt ?? "",
     }));
 
-    notes.push(`Retrieved ${items.length} article summaries for report_run_id ${report_run_id}`);
-    logToolCall("fetch_report_article_summaries", { report_run_id }, { 
+    notes.push(`Retrieved ${items.length} article summaries for report_id ${report_id}`);
+    logToolCall("fetch_report_article_summaries", { report_id }, { 
       status_code: 200, 
       duration_ms: Date.now() - startTime,
       itemCount: items.length,
     });
 
     return createResponse(200, { 
-      report_run_id,
+      report_id,
       items 
     }, warnings, errors, notes);
 
@@ -1175,7 +1150,7 @@ async function fetchReportArticleSummaries(params: FetchReportArticleSummariesPa
       duration_ms: Date.now() - startTime, 
       error_code: "internal_error" 
     });
-    return createResponse(500, { report_run_id: null, items: [] }, warnings, errors, notes);
+    return createResponse(500, { report_id: null, items: [] }, warnings, errors, notes);
   }
 }
 
@@ -1210,7 +1185,7 @@ export async function upsertReportOutput(params: UpsertReportOutputInput): Promi
 
     const input = parseResult.data;
     const { request_context, output } = input;
-    const reportRunId = request_context.reportRunId;
+    const reportId = request_context.reportId;
 
     // Convert null strings to empty strings in the output data
     const sanitizedOutput = {
@@ -1226,7 +1201,7 @@ export async function upsertReportOutput(params: UpsertReportOutputInput): Promi
     };
 
     // Upsert to database
-    const result = await storage.upsertReportOutput(reportRunId, {
+    const result = await storage.upsertReportOutput(reportId, {
       outputJson: sanitizedOutput,
       executiveSummary: sanitizedOutput.executiveSummary,
       keyTakeaways: sanitizedOutput.keyTakeaways,
@@ -1237,9 +1212,9 @@ export async function upsertReportOutput(params: UpsertReportOutputInput): Promi
     });
 
     const action = result.isUpdate ? "updated" : "inserted";
-    notes.push(`Successfully ${action} report output for reportRunId ${reportRunId}`);
+    notes.push(`Successfully ${action} report output for reportId ${reportId}`);
     
-    logToolCall("upsert_report_output", { reportRunId, action, outputId: result.id }, { 
+    logToolCall("upsert_report_output", { reportId, action, outputId: result.id }, { 
       status_code: 200, 
       duration_ms: Date.now() - startTime,
     });

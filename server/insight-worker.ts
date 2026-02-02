@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import type { InsightJob, UserProfile, Report, ReportRun } from "@shared/schema";
+import type { Job, UserProfile } from "@shared/schema";
 import crypto from "crypto";
 
 const DEFAULT_OPENAI_API_URL = "https://api.openai.com/v1/responses";
@@ -10,8 +10,6 @@ function getOpenAIApiUrl(): string {
 
 function getMCPServerUrl(): string {
   const isProduction = process.env.NODE_ENV === "production";
-  // In production, use REPLIT_DOMAINS (production URL)
-  // In development, use REPLIT_DEV_DOMAIN (dev URL)
   const domain = isProduction 
     ? process.env.REPLIT_DOMAINS 
     : (process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS);
@@ -26,15 +24,13 @@ const INSIGHT_WORKER_CONFIG = {
   POLL_INTERVAL_MS: 10_000,
   JOBS_PER_TICK: 1,
   HEARTBEAT_INTERVAL_MS: 30_000,
-  // Exponential backoff config for rate limit handling
-  BACKOFF_BASE_MS: 2_000,       // Base delay: 2 seconds
-  BACKOFF_MAX_MS: 30_000,       // Max delay: 30 seconds
-  BACKOFF_JITTER_MS: 1_000,     // Random jitter: 0-1 second
-  MAX_RETRIES: 5,               // Max retry attempts per job
+  BACKOFF_BASE_MS: 2_000,
+  BACKOFF_MAX_MS: 30_000,
+  BACKOFF_JITTER_MS: 1_000,
+  MAX_RETRIES: 5,
 };
 
 function calculateBackoffDelay(attempt: number): number {
-  // Formula: min(base * 2^attempt + random(0..jitter), maxDelay)
   const exponentialDelay = INSIGHT_WORKER_CONFIG.BACKOFF_BASE_MS * Math.pow(2, attempt);
   const jitter = Math.random() * INSIGHT_WORKER_CONFIG.BACKOFF_JITTER_MS;
   return Math.min(exponentialDelay + jitter, INSIGHT_WORKER_CONFIG.BACKOFF_MAX_MS);
@@ -48,9 +44,8 @@ interface InsightAgentPayload {
   schema_version: string;
   request_context: {
     request_id: string;
-    reportRunId: number;
-    run_id: number;
-    insight_run_id: number;
+    reportId: number;
+    insight_job_id: number;
   };
   profile: {
     industry: string;
@@ -89,7 +84,7 @@ function getTimeWindow(): { start_date: string; end_date: string } {
 
 function buildInsightAgentPayload(
   requestId: string,
-  insightJob: InsightJob,
+  insightJob: Job,
   profile: UserProfile
 ): InsightAgentPayload {
   const timeWindow = getTimeWindow();
@@ -98,9 +93,8 @@ function buildInsightAgentPayload(
     schema_version: "v1",
     request_context: {
       request_id: requestId,
-      reportRunId: insightJob.reportRunId,
-      run_id: insightJob.reportRunId,
-      insight_run_id: insightJob.id,
+      reportId: insightJob.reportId!,
+      insight_job_id: insightJob.id,
     },
     profile: {
       industry: profile.industry || "",
@@ -132,7 +126,7 @@ If you do not call upsert_report_output, the user will see NO insights and the j
 
 ## Step 1: Fetch Articles
 Call fetch_report_article_summaries with:
-- report_run_id: ${payload.request_context.reportRunId}
+- report_id: ${payload.request_context.reportId}
 
 ## Step 2: Analyze and Store (REQUIRED - DO NOT SKIP)
 After receiving the articles, analyze them and IMMEDIATELY call upsert_report_output.
@@ -151,7 +145,7 @@ Call upsert_report_output with this EXACT structure:
 {
   "schema_version": "v1",
   "request_context": {
-    "reportRunId": ${payload.request_context.reportRunId}
+    "reportId": ${payload.request_context.reportId}
   },
   "output": {
     "executiveSummary": "2-3 sentence summary of key developments",
@@ -207,7 +201,7 @@ async function callInsightAgent(payload: InsightAgentPayload): Promise<InsightAg
       },
       body: JSON.stringify({
         model: "gpt-4o",
-        input: `Analyze the news articles and generate insights for report run ${payload.request_context.reportRunId}. Follow the instructions carefully.`,
+        input: `Analyze the news articles and generate insights for report ${payload.request_context.reportId}. Follow the instructions carefully.`,
         instructions: instructions,
         tools: [
           {
@@ -239,21 +233,12 @@ async function callInsightAgent(payload: InsightAgentPayload): Promise<InsightAg
     const result = await response.json();
     console.log(`[INSIGHT_WORKER] Insight agent call successful, response_id: ${result.id || 'unknown'}, status: ${result.status || 'unknown'}`);
     
-    // Check if the response includes tool calls
     const output = result.output || [];
     console.log(`[INSIGHT_WORKER] Agent completed with ${output.length} output items`);
     
-    // Log output item types for debugging
     const outputTypes = output.map((item: any) => item.type);
     console.log(`[INSIGHT_WORKER] Output types: ${JSON.stringify(outputTypes)}`);
     
-    // Log raw first few output items for schema debugging
-    if (output.length > 0) {
-      console.log(`[INSIGHT_WORKER] First output item keys: ${JSON.stringify(Object.keys(output[0]))}`);
-    }
-    
-    // Check for mcp_call items - these indicate tool calls were made
-    // OpenAI Responses API may use different field names: name/tool_name, id/call_id
     const mcpCalls = output.filter((item: any) => item.type === 'mcp_call');
     let foundUpsertCall = false;
     
@@ -261,28 +246,23 @@ async function callInsightAgent(payload: InsightAgentPayload): Promise<InsightAg
       const toolNames = mcpCalls.map((call: any) => call.name || call.tool_name || 'unknown');
       console.log(`[INSIGHT_WORKER] MCP tools called: ${JSON.stringify(toolNames)}`);
       
-      // Check if upsert_report_output was called
       foundUpsertCall = toolNames.some((name: string) => name.includes('upsert_report_output'));
       
-      // Log each MCP call with its result for detailed debugging
       for (const call of mcpCalls) {
         const callName = call.name || call.tool_name || 'unknown';
         const callId = call.id || call.call_id || 'unknown';
         console.log(`[INSIGHT_WORKER] MCP call: ${callName} (id: ${callId})`);
         
-        // Log the call arguments if available
         if (call.arguments) {
           const argsStr = typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments);
           console.log(`[INSIGHT_WORKER] MCP call ${callName} arguments: ${argsStr.substring(0, 300)}${argsStr.length > 300 ? '...[truncated]' : ''}`);
         }
         
-        // Look for corresponding mcp_call_output
         const callOutput = output.find((item: any) => 
           item.type === 'mcp_call_output' && (item.call_id === callId || item.id === callId)
         );
         if (callOutput) {
           const outputContent = callOutput.output || callOutput.content || 'no output';
-          // Truncate long outputs for logging
           const truncatedOutput = typeof outputContent === 'string' && outputContent.length > 500 
             ? outputContent.substring(0, 500) + '...[truncated]' 
             : JSON.stringify(outputContent).substring(0, 500);
@@ -293,16 +273,13 @@ async function callInsightAgent(payload: InsightAgentPayload): Promise<InsightAg
       }
     } else {
       console.warn(`[INSIGHT_WORKER] No MCP calls were made by the agent`);
-      // Log all output items to debug what we got instead
       for (let i = 0; i < Math.min(output.length, 3); i++) {
         console.log(`[INSIGHT_WORKER] Output item ${i}: ${JSON.stringify(output[i]).substring(0, 300)}`);
       }
     }
     
-    // Log whether we found the critical upsert call
     console.log(`[INSIGHT_WORKER] upsert_report_output called: ${foundUpsertCall}`);
     
-    // Log any message output from the agent
     const messages = output.filter((item: any) => item.type === 'message');
     for (const msg of messages) {
       const content = msg.content || [];
@@ -322,12 +299,12 @@ async function callInsightAgent(payload: InsightAgentPayload): Promise<InsightAg
   }
 }
 
-async function processInsightJob(job: InsightJob, workerId: string): Promise<void> {
+async function processInsightJob(job: Job, workerId: string): Promise<void> {
   console.log(`[INSIGHT_WORKER ${workerId}] Processing insight job ${job.id} for report ${job.reportId}`);
   
   const heartbeatInterval = setInterval(async () => {
     try {
-      await storage.updateInsightJobHeartbeat(job.id);
+      await storage.updateJobHeartbeat(job.id);
     } catch (e) {
       console.error(`[INSIGHT_WORKER ${workerId}] Heartbeat error for job ${job.id}:`, e);
     }
@@ -339,7 +316,6 @@ async function processInsightJob(job: InsightJob, workerId: string): Promise<voi
       throw new Error(`User profile not found for user ${job.userId}`);
     }
 
-    // Retry loop with exponential backoff for rate limits
     let attempt = 0;
     let lastError: string | undefined;
     
@@ -352,23 +328,20 @@ async function processInsightJob(job: InsightJob, workerId: string): Promise<voi
       const result = await callInsightAgent(payload);
 
       if (result.success) {
-        // Verify that the agent actually stored the output
-        const output = await storage.getReportOutput(job.reportRunId);
+        const output = await storage.getReportOutput(job.reportId!);
         
         if (output) {
-          await storage.completeInsightJob(job.id, result.runId);
+          await storage.completeJob(job.id, { status: 'completed', reportId: job.reportId! });
           console.log(`[INSIGHT_WORKER ${workerId}] Insight job ${job.id} completed successfully with output`);
-          return; // Success - exit the function
+          return;
         } else {
-          // Agent completed but didn't store output - mark as failed (don't retry)
           const errorMsg = "Agent completed but did not store report output";
           console.error(`[INSIGHT_WORKER ${workerId}] ${errorMsg}`);
-          await storage.failInsightJob(job.id, errorMsg);
+          await storage.failJob(job.id, errorMsg);
           return;
         }
       }
       
-      // Check if this is a rate limit error - if so, apply backoff and retry
       if (result.isRateLimited && attempt < INSIGHT_WORKER_CONFIG.MAX_RETRIES - 1) {
         const backoffMs = calculateBackoffDelay(attempt);
         console.log(`[INSIGHT_WORKER ${workerId}] Rate limited (429). Backing off ${Math.round(backoffMs / 1000)}s before retry ${attempt + 2}/${INSIGHT_WORKER_CONFIG.MAX_RETRIES}`);
@@ -378,19 +351,17 @@ async function processInsightJob(job: InsightJob, workerId: string): Promise<voi
         continue;
       }
       
-      // Non-rate-limit error or max retries reached - fail immediately
       lastError = result.error;
       break;
     }
     
-    // All retries exhausted or non-retryable error
-    await storage.failInsightJob(job.id, lastError || "Unknown error after retries");
+    await storage.failJob(job.id, lastError || "Unknown error after retries");
     console.error(`[INSIGHT_WORKER ${workerId}] Insight job ${job.id} failed after ${attempt + 1} attempts: ${lastError}`);
     
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : "Unknown error";
     console.error(`[INSIGHT_WORKER ${workerId}] Error processing insight job ${job.id}:`, error);
-    await storage.failInsightJob(job.id, errorMessage);
+    await storage.failJob(job.id, errorMessage);
   } finally {
     clearInterval(heartbeatInterval);
   }
@@ -401,13 +372,12 @@ let insightWorkerInterval: ReturnType<typeof setInterval> | null = null;
 
 async function insightWorkerTick(workerId: string): Promise<void> {
   try {
-    // First, clean up any stuck jobs (from crashed workers or server redeploys)
-    const cleanedUp = await storage.cleanupStuckInsightJobs(5);
+    const cleanedUp = await storage.cleanupStuckJobs(5);
     if (cleanedUp > 0) {
-      console.log(`[INSIGHT_WORKER ${workerId}] Cleaned up ${cleanedUp} stuck insight jobs`);
+      console.log(`[INSIGHT_WORKER ${workerId}] Cleaned up ${cleanedUp} stuck jobs`);
     }
     
-    const jobs = await storage.claimInsightJobs(workerId, INSIGHT_WORKER_CONFIG.JOBS_PER_TICK);
+    const jobs = await storage.claimJobs(workerId, 'insight', INSIGHT_WORKER_CONFIG.JOBS_PER_TICK);
     
     if (jobs.length === 0) {
       return;
@@ -420,7 +390,7 @@ async function insightWorkerTick(workerId: string): Promise<void> {
         await processInsightJob(job, workerId);
       } catch (error) {
         console.error(`[INSIGHT_WORKER ${workerId}] Error processing insight job ${job.id}:`, error);
-        await storage.failInsightJob(job.id, `Unexpected error: ${(error as Error).message}`);
+        await storage.failJob(job.id, `Unexpected error: ${(error as Error).message}`);
       }
     }
   } catch (error) {

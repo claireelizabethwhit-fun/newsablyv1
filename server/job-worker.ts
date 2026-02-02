@@ -1,5 +1,5 @@
-import { storage, type JobTriggerType, type SourceResult } from "./storage";
-import type { SourceScrollingJob, UserProfile, Source } from "@shared/schema";
+import { storage, type JobTriggerType, type SourceResult, type AgentType } from "./storage";
+import type { Job, UserProfile, Source } from "@shared/schema";
 import crypto from "crypto";
 import { DEFAULTS } from "./tool-utils";
 import { 
@@ -12,17 +12,6 @@ import {
 
 function generateUUID(): string {
   return crypto.randomUUID();
-}
-
-const DEFAULT_WORKFLOW_ID = "wf_6968f81ddfe08190944fe4fe4dee1a1d02954009604f5688";
-const DEFAULT_OPENAI_API_URL = "https://api.openai.com/v1/responses";
-
-function getWorkflowId(): string {
-  return process.env.SOURCE_SCROLLING_WORKFLOW_ID || DEFAULT_WORKFLOW_ID;
-}
-
-function getOpenAIApiUrl(): string {
-  return process.env.OPENAI_API_URL || DEFAULT_OPENAI_API_URL;
 }
 
 const WORKER_CONFIG = {
@@ -69,7 +58,6 @@ interface AgentPayload {
   request_context: {
     request_id: string;
     report_id: number;
-    run_id: number;
     source_run_id: number;
   };
   source: {
@@ -115,7 +103,6 @@ function getTimeWindow(): { start_date: string; end_date: string } {
 function buildAgentPayload(
   requestId: string,
   reportId: number,
-  runId: number,
   sourceRunId: number,
   source: Source,
   profile: UserProfile
@@ -125,7 +112,6 @@ function buildAgentPayload(
     request_context: {
       request_id: requestId,
       report_id: reportId,
-      run_id: runId,
       source_run_id: sourceRunId,
     },
     source: {
@@ -216,7 +202,6 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
     const { source, time_window, profile, constraints, request_context } = payload;
     let articlesProcessed = 0;
     
-    // Step 1: Get feed URLs (use seed URLs if available, otherwise discover)
     let feedUrls = source.seed_rss_urls || [];
     let sitemapUrls = source.seed_sitemap_urls || [];
     
@@ -239,7 +224,6 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
       }
     }
     
-    // Step 2: Fetch articles from RSS feeds first
     const allArticles: Array<{ url: string; title: string; published_date?: string; description?: string }> = [];
     
     for (const feedUrl of feedUrls.slice(0, 3)) {
@@ -256,7 +240,6 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
       }
     }
     
-    // Step 2b: If no articles from RSS, try sitemaps as fallback
     if (allArticles.length === 0 && sitemapUrls.length > 0) {
       console.log(`[SITEMAP] RSS failed for ${source.name}, trying ${sitemapUrls.length} sitemaps`);
       
@@ -274,7 +257,6 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
             is_index?: boolean;
           };
           
-          // If it's a sitemap index, fetch the first news sitemap
           if (sitemapData.is_index && sitemapData.urls && sitemapData.urls.length > 0) {
             const newsSitemap = sitemapData.urls[0];
             console.log(`[SITEMAP] Following sitemap index to: ${newsSitemap.url}`);
@@ -297,7 +279,6 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
               }
             }
           } else {
-            // Direct sitemap with article URLs
             for (const item of sitemapData.urls || []) {
               allArticles.push({
                 url: item.url,
@@ -321,7 +302,6 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
       return { success: false, articlesProcessed: 0, error: errorMsg };
     }
     
-    // Step 3: Fetch and summarize articles
     const articlesToProcess = allArticles.slice(0, constraints.max_articles_to_summarize);
     console.log(`[SUMMARIZE] Processing ${articlesToProcess.length} articles from ${source.name}`);
     
@@ -331,7 +311,6 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
         let fetchedTitle = "";
         let contentSource = "page";
         
-        // Try to fetch article content from the page
         const articleResult = await fetchArticle({
           url: article.url,
           allowed_domains: source.allowed_domains,
@@ -344,7 +323,6 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
           fetchedTitle = articleData.title || "";
         }
         
-        // If page fetch failed or returned empty, use RSS description as fallback
         if (text.length < 100 && article.description && article.description.length >= 50) {
           text = article.description;
           contentSource = "rss";
@@ -359,16 +337,14 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
         const titleToUse = article.title || fetchedTitle || "Untitled";
         console.log(`[SUMMARIZE] Generating summary for: ${titleToUse} (${text.length} chars from ${contentSource})`);
         
-        // Generate summary using OpenAI
         const summary = await summarizeArticle(text, titleToUse, profile);
         
         console.log(`[SUMMARIZE] Got summary (${summary.length} chars), storing...`);
         
-        // Store the summary
         const storeResult = await storeArticleSummary({
           request_context: {
             report_id: String(request_context.report_id),
-            run_id: String(request_context.run_id),
+            source_run_id: String(request_context.source_run_id),
           },
           source: { name: source.name },
           article: {
@@ -395,7 +371,7 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
   }
 }
 
-async function processJob(job: SourceScrollingJob, workerId: string): Promise<void> {
+async function processJob(job: Job, workerId: string): Promise<void> {
   console.log(`[WORKER ${workerId}] Processing job ${job.id} for user ${job.userId} (${job.triggerType})`);
   
   const profile = await storage.getUserProfile(job.userId);
@@ -424,13 +400,6 @@ async function processJob(job: SourceScrollingJob, workerId: string): Promise<vo
     status: "running",
   });
 
-  const reportRun = await storage.createReportRun({
-    reportId: report.id,
-    appVersion: "1.0.0",
-    promptVersionSourceScrolling: "v1",
-    status: "running",
-  });
-
   const sourceResults: SourceResult[] = sources.slice(0, 5).map((s) => ({
     sourceId: s.id,
     sourceName: s.name,
@@ -448,7 +417,7 @@ async function processJob(job: SourceScrollingJob, workerId: string): Promise<vo
   try {
     const sourceRunPromises = sources.slice(0, 5).map(async (source, index) => {
       const sourceRun = await storage.createSourceRun({
-        reportRunId: reportRun.id,
+        reportId: report.id,
         sourceId: source.id,
         status: "running",
         startedAt: new Date(),
@@ -460,7 +429,6 @@ async function processJob(job: SourceScrollingJob, workerId: string): Promise<vo
       const payload = buildAgentPayload(
         requestId,
         report.id,
-        reportRun.id,
         sourceRun.id,
         source,
         profile
@@ -503,25 +471,25 @@ async function processJob(job: SourceScrollingJob, workerId: string): Promise<vo
         status: status as "completed" | "completed_with_errors",
         sourceResults,
         reportId: report.id,
-        runId: reportRun.id,
       });
       
-      await storage.updateReportRunStatus(reportRun.id, status === "completed" ? "complete" : "complete");
       await storage.updateReportStatus(report.id, status === "completed" ? "complete" : "complete");
       
-      // Trigger insight agent when all 5 sources complete successfully
       if (completedCount === 5) {
         console.log(`[WORKER ${workerId}] All 5 sources completed - enqueueing insight job for report ${report.id} after 45s delay`);
-        // Delay to ensure article summaries are fully committed and to avoid OpenAI rate limits
         await new Promise(resolve => setTimeout(resolve, 45000));
         try {
-          const insightJob = await storage.enqueueInsightJob({
-            userId: job.userId,
-            sourceScrollingJobId: job.id,
-            reportId: report.id,
-            reportRunId: reportRun.id,
-          });
-          console.log(`[WORKER ${workerId}] Enqueued insight job ${insightJob.id} for report ${report.id}`);
+          const insightJob = await storage.enqueueJob(
+            job.userId,
+            'insight',
+            job.triggerType as JobTriggerType,
+            new Date(),
+            report.id,
+            job.id
+          );
+          if (insightJob) {
+            console.log(`[WORKER ${workerId}] Enqueued insight job ${insightJob.id} for report ${report.id}`);
+          }
         } catch (insightError) {
           console.error(`[WORKER ${workerId}] Failed to enqueue insight job:`, insightError);
         }
@@ -533,7 +501,6 @@ async function processJob(job: SourceScrollingJob, workerId: string): Promise<vo
         .join("; ");
       await storage.failJob(job.id, `Only ${completedCount}/5 sources completed. Errors: ${errors}`, sourceResults);
       
-      await storage.updateReportRunStatus(reportRun.id, "failed");
       await storage.updateReportStatus(report.id, "failed", errors);
     }
   } finally {
@@ -553,9 +520,9 @@ async function workerTick(workerId: string): Promise<void> {
       console.log(`[WORKER ${workerId}] Cleaned up ${stuckCount} stuck jobs`);
     }
 
-    let jobs: SourceScrollingJob[] = [];
+    let jobs: Job[] = [];
     try {
-      jobs = await storage.claimJobs(workerId, WORKER_CONFIG.JOBS_PER_TICK);
+      jobs = await storage.claimJobs(workerId, 'source_scrolling', WORKER_CONFIG.JOBS_PER_TICK);
       console.log(`[WORKER ${workerId}] claimJobs returned ${jobs.length} jobs`);
     } catch (claimError) {
       console.error(`[WORKER ${workerId}] claimJobs error:`, claimError);
@@ -618,7 +585,7 @@ export async function enqueueWeeklyJobs(): Promise<number> {
   let enqueuedCount = 0;
 
   for (const userId of userIds) {
-    const job = await storage.enqueueJob(userId, "weekly");
+    const job = await storage.enqueueJob(userId, 'source_scrolling', 'weekly');
     if (job) {
       enqueuedCount++;
     }

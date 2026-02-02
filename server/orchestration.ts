@@ -27,10 +27,11 @@ export async function runSourceScrollingAgentForSource(sourceRunId: number): Pro
       {
         sourceRunId,
         sourceName,
+        reportId: sourceRun.reportId,
         title: `Breaking: Major Development in ${sourceName} Coverage`,
         summary: "This is a stub summary for testing the end-to-end flow. In production, this would contain an AI-generated summary of the article content.",
         url: `https://example.com/article-${sourceRunId}-1`,
-        publishedAt: new Date(),
+        publishedAt: new Date().toISOString(),
         topics: ["Technology", "Business"],
         relevanceScore: 0.85,
         selectionReason: "High relevance to user's industry and interests"
@@ -38,10 +39,11 @@ export async function runSourceScrollingAgentForSource(sourceRunId: number): Pro
       {
         sourceRunId,
         sourceName,
+        reportId: sourceRun.reportId,
         title: `Analysis: Industry Trends from ${sourceName}`,
         summary: "Another stub summary demonstrating the article summarization pipeline. Real summaries would highlight key insights and actionable information.",
         url: `https://example.com/article-${sourceRunId}-2`,
-        publishedAt: new Date(),
+        publishedAt: new Date().toISOString(),
         topics: ["Market Trends", "Strategy"],
         relevanceScore: 0.78,
         selectionReason: "Matches user's selected subtopics"
@@ -49,10 +51,11 @@ export async function runSourceScrollingAgentForSource(sourceRunId: number): Pro
       {
         sourceRunId,
         sourceName,
+        reportId: sourceRun.reportId,
         title: `Report: Key Metrics and Insights`,
         summary: "Third stub article summary. The source scrolling agent would analyze multiple articles and select the most relevant ones for the user's profile.",
         url: `https://example.com/article-${sourceRunId}-3`,
-        publishedAt: new Date(),
+        publishedAt: new Date().toISOString(),
         topics: ["Analytics", "Performance"],
         relevanceScore: 0.72,
         selectionReason: "Contains actionable metrics relevant to PM role"
@@ -83,21 +86,16 @@ export async function runSourceScrollingAgentForSource(sourceRunId: number): Pro
   }
 }
 
-export async function runInsightAgentForReport(reportRunId: number): Promise<void> {
+export async function runInsightAgentForReport(reportId: number): Promise<void> {
   try {
-    const reportRun = await storage.getReportRun(reportRunId);
-    if (!reportRun) {
-      throw new Error(`Report run ${reportRunId} not found`);
-    }
-
-    const report = await storage.getReport(reportRun.reportId);
+    const report = await storage.getReport(reportId);
     if (!report) {
-      throw new Error(`Report ${reportRun.reportId} not found`);
+      throw new Error(`Report ${reportId} not found`);
     }
 
     await delay(STUB_DELAY_MS);
 
-    const summaries = await storage.getArticleSummariesByReportRun(reportRunId);
+    const summaries = await storage.getArticleSummariesByReport(reportId);
     const sourcesUsed = [...new Set(summaries.map(s => s.sourceName).filter(Boolean))] as string[];
 
     const dummyOutput = {
@@ -112,16 +110,23 @@ export async function runInsightAgentForReport(reportRunId: number): Promise<voi
         "Competitor activity suggests shifting priorities toward AI integration"
       ],
       watchedChanges: [
-        "Funding environment stabilizing after Q3 volatility",
-        "Enterprise adoption rates exceeding analyst projections",
-        "Supply chain constraints easing in APAC region"
+        {
+          whatChanged: ["Funding environment stabilizing after Q3 volatility"],
+          whyItMatters: ["May signal increased investment opportunities"],
+          recommendedActions: ["Review funding pipeline priorities"]
+        },
+        {
+          whatChanged: ["Enterprise adoption rates exceeding analyst projections"],
+          whyItMatters: ["Market timing advantage for enterprise-focused products"],
+          recommendedActions: ["Accelerate enterprise feature development"]
+        }
       ],
       articleCount: summaries.length,
       sourcesUsed
     };
 
     await storage.createReportOutput({
-      reportRunId,
+      reportId,
       outputJson: dummyOutput,
       sourcesScanned: sourcesUsed.length,
       sourceCoverage: 1.0,
@@ -131,38 +136,32 @@ export async function runInsightAgentForReport(reportRunId: number): Promise<voi
       sourcesUsed
     });
 
-    await storage.updateReportRunStatus(reportRunId, "complete");
-    await storage.updateReportStatus(reportRun.reportId, "complete");
+    await storage.updateReportStatus(reportId, "complete");
 
   } catch (error) {
-    console.error(`Error in insight agent for report run ${reportRunId}:`, error);
+    console.error(`Error in insight agent for report ${reportId}:`, error);
     
-    const reportRun = await storage.getReportRun(reportRunId);
-    if (reportRun) {
-      await storage.updateReportRunStatus(reportRunId, "failed");
-      await storage.updateReportStatus(reportRun.reportId, "failed", 
-        error instanceof Error ? error.message : "Unknown error"
-      );
-    }
+    await storage.updateReportStatus(reportId, "failed", 
+      error instanceof Error ? error.message : "Unknown error"
+    );
     throw error;
   }
 }
 
-export async function runReportOrchestration(reportId: number, reportRunId: number): Promise<void> {
+export async function runReportOrchestration(reportId: number): Promise<void> {
   try {
-    const sourceRuns = await storage.getSourceRunsByReportRun(reportRunId);
+    const sourceRuns = await storage.getSourceRunsByReport(reportId);
 
     for (const sourceRun of sourceRuns) {
       await runSourceScrollingAgentForSource(sourceRun.id);
     }
 
-    await runInsightAgentForReport(reportRunId);
+    await runInsightAgentForReport(reportId);
 
     console.log(`Report ${reportId} completed successfully`);
   } catch (error) {
     console.error(`Report orchestration failed for report ${reportId}:`, error);
     
-    await storage.updateReportRunStatus(reportRunId, "failed");
     await storage.updateReportStatus(reportId, "failed", 
       error instanceof Error ? error.message : "Unknown error"
     );

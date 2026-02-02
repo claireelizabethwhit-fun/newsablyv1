@@ -36,8 +36,11 @@ Preferred communication style: Simple, everyday language.
 The schema follows a multi-tenant news aggregation pattern:
 - **Users & Profiles**: Authentication with separate profile preferences (industry, role, geography, subtopics)
 - **Sources**: Configurable news source configuration with RSS/sitemap URLs
-- **Reports**: User-requested reports with associated runs and article summaries
-- **Agent/Tool Calls**: Audit logging for AI agent operations
+- **Reports**: User-requested reports with article summaries (consolidated - no separate report_runs)
+- **Jobs**: Unified job queue for all agent types (source_scrolling, insight) with `agent_type` field
+- **Source Runs**: Per-source scraping runs, now reference `reports.id` directly
+- **Article Summaries**: Agent output, reference `reports.id` and `source_runs.id` (no run_id)
+- **Report Outputs**: Insight agent output, reference `reports.id` directly (no report_run_id)
 
 ### Onboarding UX Flow
 After account creation, the app shows a celebratory loading experience:
@@ -56,7 +59,7 @@ The app uses two OpenAI-powered agents:
 - **source_scrolling agent**: Scrapes configured news sources (RSS/sitemaps), fetches articles, and generates summaries. Outputs to `article_summaries` table.
 - **insight agent**: Takes article summaries and generates personalized insights, trends, and reports based on user preferences. Outputs to `report_outputs` table.
   - **API**: OpenAI Responses API with MCP remote tools
-  - **Worker**: `server/insight-worker.ts` polls `insight_jobs` queue
+  - **Worker**: `server/insight-worker.ts` polls unified `jobs` queue for `agent_type='insight'`
   - **MCP Tools**: Calls `fetch_report_article_summaries` then `upsert_report_output`
   - **Model**: gpt-4o generates executive summary, key takeaways, and watched changes
   - **Verification**: Worker confirms report output stored before marking job completed
@@ -64,23 +67,26 @@ The app uses two OpenAI-powered agents:
   - **Trigger Delay**: 45 second delay after source scrolling completes before enqueueing insight job (to avoid OpenAI rate limits)
 
 ### Job Queue System
-The app uses a background job queue to trigger the source_scrolling agent:
+The app uses a unified background job queue (`jobs` table) to trigger both source_scrolling and insight agents:
 
 **Triggers:**
 1. **Onboarding** (priority 1): Automatically enqueued when user completes account setup
 2. **Preferences Update** (priority 2): Automatically enqueued when user updates profile preferences
 3. **Weekly** (priority 3): Scheduled via `POST /api/jobs/schedule-weekly` (protected by TOOL_SECRET)
 
-**Job Table:** `source_scrolling_jobs`
-- Locking: `locked_at`, `locked_by` columns prevent duplicate processing
-- Daily Limit: Users can run up to 3 `preferences_update` jobs per day; frontend shows warning after first run and blocks at limit
-- Retry: `max_attempts` (default 3), `next_retry_at` with exponential backoff
-- Heartbeat: `heartbeat_at` column updated during long runs; stuck jobs (>5 min) auto-reset
-- Source results: JSONB column tracks per-source success/failure
+**Unified Job Table:** `jobs`
+- **agent_type**: Distinguishes 'source_scrolling' vs 'insight' jobs
+- **parent_job_id**: Links insight jobs to their triggering source_scrolling jobs
+- **Locking**: `locked_at`, `locked_by` columns prevent duplicate processing
+- **Daily Limit**: Users can run up to 3 `preferences_update` jobs per day; frontend shows warning after first run and blocks at limit
+- **Retry**: `max_attempts` (default 3), `next_retry_at` with exponential backoff
+- **Heartbeat**: `heartbeat_at` column updated during long runs; stuck jobs (>5 min) auto-reset
+- **Source results**: JSON column tracks per-source success/failure
+- **report_id**: Direct reference to reports table (no intermediate report_runs)
 
 **Worker Logic:**
-- Polls every 10 seconds, claims up to 2 jobs per tick
-- Processes jobs sequentially, but runs 5 sources in parallel per job (one per industry source)
+- Source scrolling worker (`job-worker.ts`): Polls for `agent_type='source_scrolling'` jobs every 10 seconds
+- Insight worker (`insight-worker.ts`): Polls for `agent_type='insight'` jobs every 10 seconds
 - Semaphore limits concurrent OpenAI API calls to 10 globally
 - Success criteria: ≥3/5 sources must complete for job to succeed
 - Status: `completed` (5/5), `completed_with_errors` (3-4/5), `failed` (<3/5)
@@ -89,9 +95,9 @@ The app uses a background job queue to trigger the source_scrolling agent:
 ```json
 {
   "schema_version": "v1",
-  "request_context": { "request_id", "report_id", "run_id", "source_run_id" },
+  "request_context": { "request_id", "report_id", "source_run_id" },
   "source": { "name", "homepage_url", "allowed_domains", "seed_rss_urls", "seed_sitemap_urls" },
-  "time_window": { "start_date", "end_date" },  // UTC, 7-day window, end_date inclusive
+  "time_window": { "start_date", "end_date" },
   "profile": { "subtopics", "industry_definition", "exclusions" },
   "constraints": { "max_discovered_urls", "max_articles_to_fetch", "max_articles_to_summarize", "max_article_chars" }
 }
@@ -114,11 +120,11 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
   - `discover_source_endpoints` - Discover RSS/Atom feeds and sitemaps from homepage URL. Required: homepage_url, allowed_domains.
   - `fetch_feed_items` - Parse RSS/Atom feeds with time window filtering (7-day default). Required: feed_url, allowed_domains.
   - `fetch_article` - Extract article content (title, published date, text). Required: url, allowed_domains.
-  - `store_article_summary` - Store ONE article summary to database. Required: report_id, run_id, source.name, article.url, article.title, article.summary. Optional fields have server defaults.
-  - `list_article_summaries` - List stored summaries for a report/run. Required: report_id, run_id.
+  - `store_article_summary` - Store ONE article summary to database. Required: report_id, source.name, article.url, article.title, article.summary. Optional: source_run_id. Optional fields have server defaults.
+  - `list_article_summaries` - List stored summaries for a report. Required: report_id. Optional: source_run_id.
 - **Available Tools (Insight Agent)**:
-  - `fetch_report_article_summaries` - Fetch top article summaries for a report run. Required: report_run_id. Optional: max_items (1-500, default 18). Returns summaries ordered by relevance_score DESC, then published_at DESC. Response fields: id, source_name, summary, published_at.
-  - `upsert_report_output` - Upsert (insert or update) Insight Agent final output. Required: schema_version, request_context.reportRunId, output object. Validates strict string lengths and array sizes. Returns { data: { id } } on success.
+  - `fetch_report_article_summaries` - Fetch top article summaries for a report. Required: report_id. Optional: max_items (1-500, default 18). Returns summaries ordered by relevance_score DESC, then published_at DESC. Response fields: id, source_name, summary, published_at.
+  - `upsert_report_output` - Upsert (insert or update) Insight Agent final output. Required: schema_version, request_context.reportId, output object. Validates strict string lengths and array sizes. Returns { data: { id } } on success.
 - **Available Tools (Phase 2 - Placeholder)**:
   - `fetch_sitemap_urls` - Fetch URLs from sitemaps
   - `discover_homepage_articles` - Discover articles from homepage

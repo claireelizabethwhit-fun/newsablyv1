@@ -247,7 +247,6 @@ export function normalizeArticleForStorage(
 export interface NormalizedRequestContext {
   request_id: string;
   report_id: string;
-  run_id: string;
   source_run_id: string | null;
 }
 
@@ -255,14 +254,12 @@ export function normalizeRequestContext(
   context: {
     request_id?: string;
     report_id: string;
-    run_id: string;
     source_run_id?: string;
   }
 ): NormalizedRequestContext {
   return {
     request_id: ensureRequestId(context.request_id),
     report_id: context.report_id,
-    run_id: context.run_id,
     source_run_id: context.source_run_id || null,
   };
 }

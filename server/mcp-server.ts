@@ -185,7 +185,7 @@ export function createMcpServer(): McpServer {
 
   server.tool(
     "upsert_report_output",
-    "Upsert (insert or update) a single report_outputs row for a given reportRunId, storing the Insight Agent's final output. Validates all fields strictly with string length and array size limits. Returns { data: { id } } on success.",
+    "Upsert (insert or update) a single report_outputs row for a given reportId, storing the Insight Agent's final output. Validates all fields strictly with string length and array sizes. Returns { data: { id } } on success.",
     upsertReportOutputInputSchema.shape,
     async (params) => {
       console.log("[MCP] Tool invoked: upsert_report_output");
