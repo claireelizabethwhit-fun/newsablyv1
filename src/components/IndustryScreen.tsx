@@ -25,14 +25,18 @@ interface IndustryScreenProps {
 }
 
 const industries = [
-  'SaaS',
   'Fintech',
-  'Ecommerce',
+  'Insurtech',
+  'HR Tech (work & productivity)',
   'HealthTech',
-  'MarTech',
-  'Supply Chain',
+  'MarTech and SalesTech',
   'Climate Tech',
-  'Other'
+  'Supply Chain',
+  'Infrastructure',
+  'Social & Wellbeing',
+  'Sports & Wearables',
+  'Ecommerce',
+  'LegalTech'
 ];
 
 export function IndustryScreen({
