@@ -1,0 +1,59 @@
+name,homepage_url,allowed_domains,seed_rss_urls,seed_sitemap_urls
+Payments Dive,https://www.paymentsdive.com,"https://paymentsdive.com,https://www.paymentsdive.com","https://www.paymentsdive.com/feeds/news/","https://www.paymentsdive.com/sitemap.xml"
+FinTech Futures,https://www.fintechfutures.com,"https://fintechfutures.com,https://www.fintechfutures.com","https://www.fintechfutures.com/feed/","https://www.fintechfutures.com/sitemap_index.xml"
+The Block,https://www.theblock.co,"https://theblock.co,https://www.theblock.com","https://www.theblock.co/rss.xml","https://www.theblock.co/sitemap.xml"
+Sifted,https://sifted.eu,"https://sifted.eu","https://sifted.eu/feed","https://sifted.eu/sitemap_index.xml"
+
+Insurance Business,https://www.insurancebusinessmag.com,"https://insurancebusinessmag.com,https://www.insurancebusinessmag.com","https://www.insurancebusinessmag.com/rss/","https://www.insurancebusinessmag.com/sitemap.xml"
+Digital Insurance,https://www.dig-in.com,"https://dig-in.com,https://www.dig-in.com","https://www.dig-in.com/rss","https://www.dig-in.com/sitemap.xml"
+Coverager,https://coverager.com,"https://coverager.com","https://coverager.com/feed/","https://coverager.com/sitemap_index.xml"
+InsurTech Digital,https://insurtechdigital.com,"https://insurtechdigital.com","https://insurtechdigital.com/feed","https://insurtechdigital.com/sitemap.xml"
+
+HR Dive,https://www.hrdive.com,"https://hrdive.com,https://www.hrdive.com","https://www.hrdive.com/feeds/news/","https://www.hrdive.com/sitemap.xml"
+WorkLife,https://www.worklife.news,"https://worklife.news","https://www.worklife.news/feed/","https://www.worklife.news/sitemap.xml"
+People Managing People,https://peoplemanagingpeople.com,"https://peoplemanagingpeople.com","https://peoplemanagingpeople.com/feed/","https://peoplemanagingpeople.com/sitemap.xml"
+Recruiting Daily,https://recruitingdaily.com,"https://recruitingdaily.com","https://recruitingdaily.com/feed/","https://recruitingdaily.com/sitemap.xml"
+
+Fierce Healthcare,https://www.fiercehealthcare.com,"https://fiercehealthcare.com,https://www.fiercehealthcare.com","https://www.fiercehealthcare.com/rss/xml","https://www.fiercehealthcare.com/sitemap.xml"
+Healthcare Dive,https://www.healthcaredive.com,"https://healthcaredive.com,https://www.healthcaredive.com","https://www.healthcaredive.com/feeds/news/","https://www.healthcaredive.com/sitemap.xml"
+STAT,https://www.statnews.com,"https://statnews.com,https://www.statnews.com","https://www.statnews.com/feed/","https://www.statnews.com/sitemap.xml"
+MedCity News,https://medcitynews.com,"https://medcitynews.com","https://medcitynews.com/feed/","https://medcitynews.com/sitemap.xml"
+
+AdExchanger,https://www.adexchanger.com,"https://adexchanger.com,https://www.adexchanger.com","https://www.adexchanger.com/feed/","https://www.adexchanger.com/sitemap_index.xml"
+Marketing Brew,https://www.marketingbrew.com,"https://marketingbrew.com,https://www.marketingbrew.com","https://www.marketingbrew.com/feed/","https://www.marketingbrew.com/sitemap.xml"
+MarTech.org,https://martech.org,"https://martech.org","https://martech.org/feed/","https://martech.org/sitemap.xml"
+Sales Hacker,https://www.saleshacker.com,"https://saleshacker.com","https://www.saleshacker.com/feed/","https://www.saleshacker.com/sitemap.xml"
+
+GreenBiz,https://www.greenbiz.com,"https://greenbiz.com,https://www.greenbiz.com","https://www.greenbiz.com/rss.xml","https://www.greenbiz.com/sitemap.xml"
+Canary Media,https://www.canarymedia.com,"https://canarymedia.com,https://www.canarymedia.com","https://www.canarymedia.com/rss","https://www.canarymedia.com/sitemap.xml"
+CleanTechnica,https://cleantechnica.com,"https://cleantechnica.com","https://cleantechnica.com/feed/","https://cleantechnica.com/sitemap.xml"
+Energy Monitor,https://www.energymonitor.ai,"https://energymonitor.ai","https://www.energymonitor.ai/feed","https://www.energymonitor.ai/sitemap.xml"
+
+Supply Chain Dive,https://www.supplychaindive.com,"https://supplychaindive.com,https://www.supplychaindive.com","https://www.supplychaindive.com/feeds/news/","https://www.supplychaindive.com/sitemap.xml"
+FreightWaves,https://www.freightwaves.com,"https://freightwaves.com","https://www.freightwaves.com/feed/","https://www.freightwaves.com/sitemap_index.xml"
+Logistics Management,https://www.logisticsmgmt.com,"https://logisticsmgmt.com,https://www.logisticsmgmt.com","https://www.logisticsmgmt.com/rss","https://www.logisticsmgmt.com/sitemap.xml"
+Inbound Logistics,https://www.inboundlogistics.com,"https://inboundlogistics.com","https://www.inboundlogistics.com/rss","https://www.inboundlogistics.com/sitemap.xml"
+
+The Register,https://www.theregister.com,"https://theregister.com,https://www.theregister.com","https://www.theregister.com/headlines.atom","https://www.theregister.com/sitemap.xml"
+InfoQ,https://www.infoq.com,"https://infoq.com,https://www.infoq.com","https://www.infoq.com/feed/","https://www.infoq.com/sitemap.xml"
+InfoWorld,https://www.infoworld.com,"https://infoworld.com,https://www.infoworld.com","https://www.infoworld.com/index.rss","https://www.infoworld.com/sitemap.xml"
+DevOps.com,https://devops.com,"https://devops.com","https://devops.com/feed/","https://devops.com/sitemap.xml"
+
+Platformer,https://www.platformer.news,"https://platformer.news","https://www.platformer.news/feed","https://www.platformer.news/sitemap.xml"
+Social Media Today,https://www.socialmediatoday.com,"https://socialmediatoday.com,https://www.socialmediatoday.com","https://www.socialmediatoday.com/rss","https://www.socialmediatoday.com/sitemap.xml"
+The Markup,https://themarkup.org,"https://themarkup.org","https://themarkup.org/feed","https://themarkup.org/sitemap.xml"
+MIT Technology Review,https://www.technologyreview.com,"https://technologyreview.com,https://www.technologyreview.com","https://www.technologyreview.com/feed/","https://www.technologyreview.com/sitemap.xml"
+
+Wareable,https://www.wareable.com,"https://wareable.com,https://www.wareable.com","https://www.wareable.com/feed","https://www.wareable.com/sitemap.xml"
+SportTechie,https://www.sporttechie.com,"https://sporttechie.com,https://www.sporttechie.com","https://www.sporttechie.com/feed","https://www.sporttechie.com/sitemap.xml"
+Engadget,https://www.engadget.com,"https://engadget.com,https://www.engadget.com","https://www.engadget.com/rss.xml","https://www.engadget.com/sitemap.xml"
+
+Retail Dive,https://www.retaildive.com,"https://retaildive.com,https://www.retaildive.com","https://www.retaildive.com/feeds/news/","https://www.retaildive.com/sitemap.xml"
+Modern Retail,https://www.modernretail.co,"https://modernretail.co","https://www.modernretail.co/feed/","https://www.modernretail.co/sitemap.xml"
+Digital Commerce 360,https://www.digitalcommerce360.com,"https://digitalcommerce360.com","https://www.digitalcommerce360.com/feed/","https://www.digitalcommerce360.com/sitemap.xml"
+Practical Ecommerce,https://www.practicalecommerce.com,"https://practicalecommerce.com","https://www.practicalecommerce.com/feed/","https://www.practicalecommerce.com/sitemap.xml"
+
+Artificial Lawyer,https://www.artificiallawyer.com,"https://artificiallawyer.com","https://www.artificiallawyer.com/feed/","https://www.artificiallawyer.com/sitemap.xml"
+LawSites,https://www.lawsitesblog.com,"https://lawsitesblog.com","https://www.lawsitesblog.com/feed/","https://www.lawsitesblog.com/sitemap.xml"
+Legaltech News,https://www.law.com/legaltechnews,"https://law.com","https://www.law.com/legaltechnews/rss","https://www.law.com/sitemap.xml"
+ABA Journal,https://www.abajournal.com,"https://abajournal.com,https://www.abajournal.com","https://www.abajournal.com/rss","https://www.abajournal.com/sitemap.xml"
