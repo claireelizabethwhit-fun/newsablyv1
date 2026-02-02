@@ -481,6 +481,8 @@ export class DatabaseStorage implements IStorage {
       const endOfDay = new Date(scheduleDate);
       endOfDay.setHours(23, 59, 59, 999);
       
+      // For preferences_update, allow up to 3 per day
+      // For onboarding and weekly, only allow 1 per day
       const existingJobs = await db.select()
         .from(jobs)
         .where(and(
@@ -491,8 +493,17 @@ export class DatabaseStorage implements IStorage {
           lt(jobs.scheduledFor, endOfDay)
         ));
       
-      if (existingJobs.length > 0) {
-        return null;
+      if (triggerType === 'preferences_update') {
+        // Allow up to 3 preferences_update jobs per day
+        const MAX_DAILY_PREFERENCES_UPDATES = 3;
+        if (existingJobs.length >= MAX_DAILY_PREFERENCES_UPDATES) {
+          return null;
+        }
+      } else {
+        // For onboarding and weekly, only 1 per day
+        if (existingJobs.length > 0) {
+          return null;
+        }
       }
     }
 
