@@ -300,3 +300,5 @@ export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type InsertPasswordResetToken = typeof passwordResetTokens.$inferInsert;
 export type Job = typeof jobs.$inferSelect;
 export type InsertJob = typeof jobs.$inferInsert;
+export type Industry = typeof industries.$inferSelect;
+export type InsertIndustry = typeof industries.$inferInsert;

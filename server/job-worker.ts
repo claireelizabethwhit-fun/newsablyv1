@@ -1,5 +1,5 @@
 import { storage, type JobTriggerType, type SourceResult, type AgentType } from "./storage";
-import type { Job, UserProfile, Source } from "@shared/schema";
+import type { Job, UserProfile, Source, Industry } from "@shared/schema";
 import crypto from "crypto";
 import { DEFAULTS } from "./tool-utils";
 import { 
@@ -53,6 +53,13 @@ class Semaphore {
 
 const openAISemaphore = new Semaphore(WORKER_CONFIG.MAX_CONCURRENT_OPENAI_CALLS);
 
+interface IndustryProfile {
+  must_have_signals: string[];
+  core_entities: string[];
+  adjacent_allow_list: string[];
+  exclude_signals: string[];
+}
+
 interface AgentPayload {
   schema_version: string;
   request_context: {
@@ -75,6 +82,7 @@ interface AgentPayload {
     subtopics: string[];
     industry_definition: string;
     exclusions: string[];
+    industry_profile?: IndustryProfile;
   };
   constraints: {
     max_discovered_urls: number;
@@ -105,9 +113,10 @@ function buildAgentPayload(
   reportId: number,
   sourceRunId: number,
   source: Source,
-  profile: UserProfile
+  profile: UserProfile,
+  industryProfile?: Industry
 ): AgentPayload {
-  return {
+  const payload: AgentPayload = {
     schema_version: "v1",
     request_context: {
       request_id: requestId,
@@ -134,6 +143,17 @@ function buildAgentPayload(
       max_article_chars: DEFAULTS.MAX_CHARS,
     },
   };
+
+  if (industryProfile) {
+    payload.profile.industry_profile = {
+      must_have_signals: industryProfile.mustHaveSignals || [],
+      core_entities: industryProfile.coreEntities || [],
+      adjacent_allow_list: industryProfile.adjacentAllowList || [],
+      exclude_signals: industryProfile.excludeSignals || [],
+    };
+  }
+
+  return payload;
 }
 
 async function summarizeArticle(
@@ -380,6 +400,13 @@ async function processJob(job: Job, workerId: string): Promise<void> {
     return;
   }
 
+  const industryProfile = await storage.getIndustryProfile(profile.industry);
+  if (industryProfile) {
+    console.log(`[WORKER ${workerId}] Loaded industry profile for ${profile.industry} with ${industryProfile.mustHaveSignals?.length || 0} signals`);
+  } else {
+    console.log(`[WORKER ${workerId}] No industry profile found for ${profile.industry}, using basic profile`);
+  }
+
   const sources = await storage.getSourcesByIndustry(profile.industry);
   if (sources.length === 0) {
     await storage.failJob(job.id, `No sources found for industry: ${profile.industry}`);
@@ -431,7 +458,8 @@ async function processJob(job: Job, workerId: string): Promise<void> {
         report.id,
         sourceRun.id,
         source,
-        profile
+        profile,
+        industryProfile
       );
 
       const result = await processSourceDirectly(payload);

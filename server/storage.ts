@@ -1,6 +1,6 @@
 import { 
   users, userProfiles, sources, sourceIndustryMappings, reports, sourceRuns, 
-  articleSummaries, reportOutputs, featureInterestClicks, passwordResetTokens, jobs,
+  articleSummaries, reportOutputs, featureInterestClicks, passwordResetTokens, jobs, industries,
   type User, type InsertUser, 
   type UserProfile, type InsertUserProfile,
   type Source, type InsertSource,
@@ -11,7 +11,8 @@ import {
   type ReportOutput, type InsertReportOutput,
   type FeatureInterestClick,
   type PasswordResetToken, type InsertPasswordResetToken,
-  type Job, type InsertJob
+  type Job, type InsertJob,
+  type Industry
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, inArray, lt, gte, isNull, or, sql, asc } from "drizzle-orm";
@@ -53,6 +54,7 @@ export interface IStorage {
   createSource(source: InsertSource): Promise<Source>;
   getSourcesByIndustry(industry: string): Promise<(Source & { status: string })[]>;
   createSourceIndustryMapping(mapping: InsertSourceIndustryMapping): Promise<SourceIndustryMapping>;
+  getIndustryProfile(industryName: string): Promise<Industry | undefined>;
   
   getReportsByUser(userId: number): Promise<Report[]>;
   getReport(id: number): Promise<Report | undefined>;
@@ -200,6 +202,14 @@ export class DatabaseStorage implements IStorage {
   async createSourceIndustryMapping(mapping: InsertSourceIndustryMapping): Promise<SourceIndustryMapping> {
     const [created] = await db.insert(sourceIndustryMappings).values(mapping).returning();
     return created;
+  }
+
+  async getIndustryProfile(industryName: string): Promise<Industry | undefined> {
+    const [industry] = await db
+      .select()
+      .from(industries)
+      .where(and(eq(industries.industry, industryName), eq(industries.isActive, true)));
+    return industry || undefined;
   }
 
   async getReportsByUser(userId: number): Promise<Report[]> {
