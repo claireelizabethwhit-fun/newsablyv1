@@ -1,0 +1,84 @@
+2026-02-02 21:28:56.04
+b1a61976
+User
+[MCP] Cleaning up session after grace period: 2567e613-2aaa-4d34-a325-92194c5489cf
+2026-02-02 21:28:56.04
+b1a61976
+User
+[WORKER worker-22-1770066804079] Polling for jobs...
+2026-02-02 21:28:56.13
+b1a61976
+User
+[WORKER worker-22-1770066804079] claimJobs returned 0 jobs
+2026-02-02 21:28:57.71
+b1a61976
+User
+[MCP] SSE connection closed, sessionId: b63e7e76-95a5-4ba8-b672-9dc539d463cd
+2026-02-02 21:29:00.11
+b1a61976
+User
+[MCP] Cleaning up session after grace period: 18c1d2df-2874-4fe4-8ae7-fb4ff194b0a2
+2026-02-02 21:29:02.71
+b1a61976
+User
+[MCP] Cleaning up session after grace period: b63e7e76-95a5-4ba8-b672-9dc539d463cd
+2026-02-02 21:29:04.33
+b1a61976
+User
+[MCP] SSE connection closed, sessionId: 5c7765e1-620e-4d00-b332-79b73054c6b6
+2026-02-02 21:29:06.04
+b1a61976
+User
+[WORKER worker-22-1770066804079] Polling for jobs...
+2026-02-02 21:29:06.12
+b1a61976
+User
+[MCP] SSE connection closed, sessionId: ce7327e5-d9e5-4368-99e8-86039b77127c
+2026-02-02 21:29:06.13
+b1a61976
+User
+[WORKER worker-22-1770066804079] claimJobs returned 0 jobs
+2026-02-02 21:29:06.13
+b1a61976
+User
+[WORKER worker-22-1770066804079] claimJobs returned 0 jobs
+2026-02-02 21:29:07.57
+b1a61976
+User
+[MCP] SSE connection closed, sessionId: 67aa7b63-0c2f-4c95-8565-b792b1aad699
+2026-02-02 21:29:09.33
+b1a61976
+User
+[MCP] Cleaning up session after grace period: 5c7765e1-620e-4d00-b332-79b73054c6b6
+2026-02-02 21:29:09.46
+b1a61976
+User
+[MCP] SSE connection closed, sessionId: 79bd5647-c47c-485b-991b-d4a5f6d2bfe1
+2026-02-02 21:29:11.13
+b1a61976
+User
+[MCP] Cleaning up session after grace period: ce7327e5-d9e5-4368-99e8-86039b77127c
+2026-02-02 21:29:12.57
+b1a61976
+User
+[MCP] Cleaning up session after grace period: 67aa7b63-0c2f-4c95-8565-b792b1aad699
+2026-02-02 21:29:14.46
+b1a61976
+User
+[MCP] Cleaning up session after grace period: 79bd5647-c47c-485b-991b-d4a5f6d2bfe1
+2026-02-02 21:29:16.04
+b1a61976
+User
+[WORKER worker-22-1770066804079] Polling for jobs...
+2026-02-02 21:29:16.13
+b1a61976
+User
+[WORKER worker-22-1770066804079] claimJobs returned 0 jobs
+2026-02-02 21:29:16.72
+b1a61976
+User
+[MCP] SSE connection closed, sessionId: dc17f335-85e4-4dd2-8fcf-7d1f4e6e1866
+2026-02-02 21:29:21.80
+b1a61976
+User
+[MCP] Cleaning up session after grace period: dc17f335-85e4-4dd2-8fcf-7d1f4e6e1866
