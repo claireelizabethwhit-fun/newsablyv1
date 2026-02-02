@@ -41,7 +41,13 @@ export function isDomainAllowed(url: string, allowedDomains: string[]): boolean 
   const domain = extractDomain(url);
   if (!domain) return false;
   
-  const normalizedAllowed = allowedDomains.map(d => d.replace(/^www\./, '').toLowerCase());
+  // Extract domain from allowed entries (handles both full URLs and plain domains)
+  const normalizedAllowed = allowedDomains.map(d => {
+    const extracted = extractDomain(d);
+    if (extracted) return extracted.toLowerCase();
+    // Fall back to treating as plain domain name
+    return d.replace(/^www\./, '').toLowerCase();
+  });
   const normalizedDomain = domain.toLowerCase();
   
   return normalizedAllowed.some(allowed => 
