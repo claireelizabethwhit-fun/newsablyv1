@@ -534,24 +534,23 @@ async function processJob(job: Job, workerId: string): Promise<void> {
       
       await storage.updateReportStatus(report.id, status === "completed" ? "complete" : "complete");
       
-      if (completedCount === WORKER_CONFIG.MAX_SOURCES_PER_JOB) {
-        console.log(`[WORKER ${workerId}] All ${WORKER_CONFIG.MAX_SOURCES_PER_JOB} sources completed - enqueueing insight job for report ${report.id} after 45s delay`);
-        await new Promise(resolve => setTimeout(resolve, 45000));
-        try {
-          const insightJob = await storage.enqueueJob(
-            job.userId,
-            'insight',
-            job.triggerType as JobTriggerType,
-            new Date(),
-            report.id,
-            job.id
-          );
-          if (insightJob) {
-            console.log(`[WORKER ${workerId}] Enqueued insight job ${insightJob.id} for report ${report.id}`);
-          }
-        } catch (insightError) {
-          console.error(`[WORKER ${workerId}] Failed to enqueue insight job:`, insightError);
+      // Enqueue insight job for any successful completion (4+ sources)
+      console.log(`[WORKER ${workerId}] Source scrolling ${status} (${completedCount}/${WORKER_CONFIG.MAX_SOURCES_PER_JOB}) - enqueueing insight job for report ${report.id} after 45s delay`);
+      await new Promise(resolve => setTimeout(resolve, 45000));
+      try {
+        const insightJob = await storage.enqueueJob(
+          job.userId,
+          'insight',
+          job.triggerType as JobTriggerType,
+          new Date(),
+          report.id,
+          job.id
+        );
+        if (insightJob) {
+          console.log(`[WORKER ${workerId}] Enqueued insight job ${insightJob.id} for report ${report.id}`);
         }
+      } catch (insightError) {
+        console.error(`[WORKER ${workerId}] Failed to enqueue insight job:`, insightError);
       }
     } else {
       const errors = sourceResults
