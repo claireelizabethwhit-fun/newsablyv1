@@ -197,15 +197,53 @@ export interface NormalizeArticleResult {
   warnings: string[];
 }
 
+export interface NormalizeArticleValidation {
+  isValid: boolean;
+  errors: string[];
+}
+
+export function validateRequiredArticleFields(
+  article: {
+    topics?: string[];
+    relevance_score?: number;
+    selection_reason?: string;
+  }
+): NormalizeArticleValidation {
+  const errors: string[] = [];
+  
+  if (!article.topics || article.topics.length === 0) {
+    errors.push("topics is required (at least 1 topic)");
+  } else if (article.topics.some(t => !t || t.length < 2)) {
+    errors.push("each topic must be at least 2 characters");
+  }
+  
+  if (article.relevance_score === undefined || article.relevance_score === null) {
+    errors.push("relevance_score is required");
+  } else if (article.relevance_score < 0.3) {
+    errors.push(`relevance_score must be >= 0.3 (received ${article.relevance_score}). Only store relevant articles.`);
+  } else if (article.relevance_score > 1) {
+    errors.push(`relevance_score must be <= 1.0 (received ${article.relevance_score})`);
+  }
+  
+  if (!article.selection_reason || article.selection_reason.trim().length < 20) {
+    errors.push("selection_reason is required (at least 20 characters explaining why this article is relevant)");
+  }
+  
+  return {
+    isValid: errors.length === 0,
+    errors,
+  };
+}
+
 export function normalizeArticleForStorage(
   article: {
     url: string;
     title: string;
     summary: string;
     published_at?: string;
-    topics?: string[];
-    relevance_score?: number;
-    selection_reason?: string;
+    topics: string[];
+    relevance_score: number;
+    selection_reason: string;
     evidence_urls?: string[];
   }
 ): NormalizeArticleResult {
@@ -220,7 +258,7 @@ export function normalizeArticleForStorage(
     warnings.push(evidenceWarning);
   }
   
-  let topics = article.topics || [];
+  let topics = article.topics;
   if (topics.length > 6) {
     warnings.push(`Trimmed topics from ${topics.length} to 6`);
     topics = topics.slice(0, 6);
@@ -233,7 +271,7 @@ export function normalizeArticleForStorage(
     published_at: normalizeDate(article.published_at),
     topics,
     relevance_score: toFiniteNumberOrDefault(article.relevance_score, 0),
-    selection_reason: article.selection_reason ?? "",
+    selection_reason: article.selection_reason.trim(),
     evidence_urls,
   };
   

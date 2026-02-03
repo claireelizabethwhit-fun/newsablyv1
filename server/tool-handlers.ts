@@ -16,6 +16,7 @@ import {
 import {
   normalizeArticleForStorage,
   normalizeRequestContext,
+  validateRequiredArticleFields,
   clampNumber,
   parseIntId,
   parseOptionalIntId,
@@ -895,10 +896,17 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
 
-    // Validate relevance_score range if provided
-    if (article!.relevance_score !== undefined && (article!.relevance_score < 0 || article!.relevance_score > 1)) {
-      errors.push("article.relevance_score must be between 0 and 1");
-      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_relevance_score" });
+    // Validate REQUIRED relevance fields: topics, relevance_score, selection_reason
+    // These fields are critical for filtering irrelevant articles
+    const relevanceValidation = validateRequiredArticleFields({
+      topics: article!.topics,
+      relevance_score: article!.relevance_score,
+      selection_reason: article!.selection_reason,
+    });
+    
+    if (!relevanceValidation.isValid) {
+      errors.push(...relevanceValidation.errors);
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_relevance_fields" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
 
@@ -910,14 +918,15 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     });
 
     // Normalize article with server defaults (evidence_urls, topics, etc.)
+    // At this point, topics, relevance_score, and selection_reason are guaranteed to exist
     const { article: normalizedArticle, warnings: articleWarnings } = normalizeArticleForStorage({
       url: article!.url!,
       title: article!.title!,
       summary: article!.summary!,
       published_at: article!.published_at,
-      topics: article!.topics,
-      relevance_score: article!.relevance_score,
-      selection_reason: article!.selection_reason,
+      topics: article!.topics!,
+      relevance_score: article!.relevance_score!,
+      selection_reason: article!.selection_reason!,
       evidence_urls: article!.evidence_urls,
     });
 
