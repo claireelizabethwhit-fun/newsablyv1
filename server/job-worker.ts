@@ -163,11 +163,18 @@ interface SummarizeProfile {
   industry_profile?: IndustryProfile;
 }
 
+interface ArticleSummaryResult {
+  summary: string;
+  topics: string[];
+  relevance_score: number;
+  selection_reason: string;
+}
+
 async function summarizeArticle(
   articleText: string, 
   title: string, 
   profile: SummarizeProfile
-): Promise<string> {
+): Promise<ArticleSummaryResult> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error("OPENAI_API_KEY not configured");
@@ -177,6 +184,7 @@ async function summarizeArticle(
   
   // Build industry context from profile signals
   let industryContext = "";
+  const mustHaveSignals = profile.industry_profile?.must_have_signals || [];
   if (profile.industry_profile) {
     const { must_have_signals, core_entities, adjacent_allow_list, exclude_signals } = profile.industry_profile;
     
@@ -213,23 +221,35 @@ async function summarizeArticle(
         messages: [
           {
             role: "system",
-            content: `You are a news analyst helping product managers stay informed. Summarize articles concisely, highlighting key insights relevant to the ${profile.industry_definition} industry.${industryContext}`
+            content: `You are a news analyst helping product managers stay informed. Analyze articles for relevance to the ${profile.industry_definition} industry.${industryContext}
+
+You must respond with valid JSON in this exact format:
+{
+  "summary": "2-3 sentence summary highlighting key insights",
+  "topics": ["topic1", "topic2", "topic3"],
+  "relevance_score": 0.7,
+  "selection_reason": "Brief explanation of why this article is relevant"
+}
+
+Rules:
+- summary: 2-3 sentences, focus on implications for product managers
+- topics: 1-6 topic tags (2-50 chars each) that describe the article themes
+- relevance_score: 0.0-1.0 based on alignment with the user's industry (${profile.industry_definition}), subtopics (${profile.subtopics.join(", ")}), and key signals${mustHaveSignals.length > 0 ? ` (${mustHaveSignals.slice(0, 5).join(", ")})` : ""}
+- selection_reason: 20-200 chars explaining why this article matters to a ${profile.industry_definition} product manager`
           },
           {
             role: "user",
-            content: `Summarize this article for a product manager.
-Focus on aspects relevant to these topics: ${profile.subtopics.join(", ") || "general industry trends"}.
+            content: `Analyze and summarize this article:
 
 Title: ${title}
 
 Article:
-${articleText.slice(0, 4000)}
-
-Provide a 2-3 sentence summary highlighting key insights and implications for product managers.`
+${articleText.slice(0, 4000)}`
           }
         ],
-        max_tokens: 300,
+        max_tokens: 500,
         temperature: 0.3,
+        response_format: { type: "json_object" },
       }),
     });
 
@@ -240,9 +260,40 @@ Provide a 2-3 sentence summary highlighting key insights and implications for pr
     }
 
     const result = await response.json();
-    const output = result.choices?.[0]?.message?.content || "Summary unavailable";
-    console.log(`[OPENAI] Success: ${output.slice(0, 100)}...`);
-    return output;
+    const content = result.choices?.[0]?.message?.content || "{}";
+    
+    try {
+      const parsed = JSON.parse(content) as {
+        summary?: string;
+        topics?: string[];
+        relevance_score?: number;
+        selection_reason?: string;
+      };
+      
+      // Validate and provide defaults
+      const summary = parsed.summary || "Summary unavailable";
+      const topics = Array.isArray(parsed.topics) && parsed.topics.length > 0 
+        ? parsed.topics.slice(0, 6).map(t => String(t).slice(0, 50))
+        : [profile.industry_definition || "General"];
+      const relevance_score = typeof parsed.relevance_score === "number" 
+        ? Math.max(0.3, Math.min(1.0, parsed.relevance_score))
+        : 0.5;
+      const selection_reason = parsed.selection_reason && parsed.selection_reason.length >= 20
+        ? parsed.selection_reason.slice(0, 200)
+        : `Relevant to ${profile.industry_definition} industry trends and insights.`;
+      
+      console.log(`[OPENAI] Success: ${summary.slice(0, 100)}... (score: ${relevance_score})`);
+      
+      return { summary, topics, relevance_score, selection_reason };
+    } catch (parseError) {
+      console.error(`[OPENAI] JSON parse error, using fallback:`, parseError);
+      return {
+        summary: content.slice(0, 600),
+        topics: [profile.industry_definition || "General"],
+        relevance_score: 0.5,
+        selection_reason: `Relevant to ${profile.industry_definition} industry trends.`,
+      };
+    }
   } finally {
     openAISemaphore.release();
   }
@@ -388,9 +439,9 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
         const titleToUse = article.title || fetchedTitle || "Untitled";
         console.log(`[SUMMARIZE] Generating summary for: ${titleToUse} (${text.length} chars from ${contentSource})`);
         
-        const summary = await summarizeArticle(text, titleToUse, profile);
+        const summaryResult = await summarizeArticle(text, titleToUse, profile);
         
-        console.log(`[SUMMARIZE] Got summary (${summary.length} chars), storing...`);
+        console.log(`[SUMMARIZE] Got summary (${summaryResult.summary.length} chars, score: ${summaryResult.relevance_score}), storing...`);
         
         const storeResult = await storeArticleSummary({
           request_context: {
@@ -401,7 +452,10 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
           article: {
             url: article.url,
             title: titleToUse,
-            summary,
+            summary: summaryResult.summary,
+            topics: summaryResult.topics,
+            relevance_score: summaryResult.relevance_score,
+            selection_reason: summaryResult.selection_reason,
             published_at: article.published_date,
           },
         });
