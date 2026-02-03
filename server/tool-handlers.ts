@@ -860,11 +860,25 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
   const errors: string[] = [];
   const notes: string[] = [];
 
+  // VERBOSE LOGGING: Log full incoming payload for debugging
+  console.log("[STORE_ARTICLE_SUMMARY] === INCOMING PAYLOAD ===");
+  console.log("[STORE_ARTICLE_SUMMARY] Full params:", JSON.stringify(params, null, 2));
+  console.log("[STORE_ARTICLE_SUMMARY] schema_version:", (params as any).schema_version);
+  console.log("[STORE_ARTICLE_SUMMARY] request_context:", JSON.stringify(params.request_context));
+  console.log("[STORE_ARTICLE_SUMMARY] source:", JSON.stringify(params.source));
+  console.log("[STORE_ARTICLE_SUMMARY] article keys:", params.article ? Object.keys(params.article) : "undefined");
+  if (params.article) {
+    console.log("[STORE_ARTICLE_SUMMARY] article.topics:", params.article.topics);
+    console.log("[STORE_ARTICLE_SUMMARY] article.relevance_score:", params.article.relevance_score);
+    console.log("[STORE_ARTICLE_SUMMARY] article.selection_reason:", params.article.selection_reason?.substring(0, 50));
+  }
+
   try {
     const { request_context, source, article } = params;
 
     // Validate ONLY required fields (minimal required approach)
     // Required: report_id, source.name, article.url, article.title, article.summary
+    console.log("[STORE_ARTICLE_SUMMARY] Step 1: Validating required fields...");
     if (!request_context?.report_id) {
       errors.push("request_context.report_id is required");
     }
@@ -883,21 +897,30 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
 
     // Return all validation errors at once
     if (errors.length > 0) {
+      console.log("[STORE_ARTICLE_SUMMARY] FAILED Step 1 - Required fields missing:", errors);
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
+    console.log("[STORE_ARTICLE_SUMMARY] PASSED Step 1 - Required fields present");
 
     // Validate URL format
+    console.log("[STORE_ARTICLE_SUMMARY] Step 2: Validating URL format...");
     try {
       new URL(article!.url!);
+      console.log("[STORE_ARTICLE_SUMMARY] PASSED Step 2 - URL is valid");
     } catch {
       errors.push("article.url is not a valid URL");
+      console.log("[STORE_ARTICLE_SUMMARY] FAILED Step 2 - Invalid URL:", article!.url);
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_url" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
 
     // Validate REQUIRED relevance fields: topics, relevance_score, selection_reason
     // These fields are critical for filtering irrelevant articles
+    console.log("[STORE_ARTICLE_SUMMARY] Step 3: Validating relevance fields...");
+    console.log("[STORE_ARTICLE_SUMMARY] - topics:", article!.topics);
+    console.log("[STORE_ARTICLE_SUMMARY] - relevance_score:", article!.relevance_score);
+    console.log("[STORE_ARTICLE_SUMMARY] - selection_reason length:", article!.selection_reason?.length);
     const relevanceValidation = validateRequiredArticleFields({
       topics: article!.topics,
       relevance_score: article!.relevance_score,
@@ -906,9 +929,11 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     
     if (!relevanceValidation.isValid) {
       errors.push(...relevanceValidation.errors);
+      console.log("[STORE_ARTICLE_SUMMARY] FAILED Step 3 - Relevance validation errors:", relevanceValidation.errors);
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_relevance_fields" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
+    console.log("[STORE_ARTICLE_SUMMARY] PASSED Step 3 - Relevance fields valid");
 
     // Apply server defaults using contracts helpers
     const normalizedContext = normalizeRequestContext({
@@ -931,8 +956,12 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     });
 
     warnings.push(...articleWarnings);
+    console.log("[STORE_ARTICLE_SUMMARY] PASSED Step 4 - Article normalized");
 
     // Validate ID fields are numeric integers (required for database FK columns)
+    console.log("[STORE_ARTICLE_SUMMARY] Step 5: Validating ID formats...");
+    console.log("[STORE_ARTICLE_SUMMARY] - report_id:", normalizedContext.report_id);
+    console.log("[STORE_ARTICLE_SUMMARY] - source_run_id:", normalizedContext.source_run_id);
     const reportIdResult = parseIntId(normalizedContext.report_id, "request_context.report_id");
     const sourceRunIdResult = parseOptionalIntId(normalizedContext.source_run_id, "request_context.source_run_id");
 
@@ -944,14 +973,17 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
     }
 
     if (errors.length > 0) {
+      console.log("[STORE_ARTICLE_SUMMARY] FAILED Step 5 - ID format errors:", errors);
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_id_format" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
+    console.log("[STORE_ARTICLE_SUMMARY] PASSED Step 5 - IDs valid (reportId:", reportIdResult.value, ", sourceRunId:", sourceRunIdResult.value, ")");
 
     const reportId = reportIdResult.value!;
     let sourceRunId = sourceRunIdResult.value;
 
     // Try to store with source_run_id first, fall back to null if FK constraint fails
+    console.log("[STORE_ARTICLE_SUMMARY] Step 6: Storing to database...");
     let result: { id: number; isDuplicate: boolean };
     try {
       result = await storage.storeArticleSummary({
@@ -993,6 +1025,7 @@ export async function storeArticleSummary(params: StoreArticleSummaryParams): Pr
       }
     }
 
+    console.log("[STORE_ARTICLE_SUMMARY] SUCCESS - Stored with ID:", result.id, "isDuplicate:", result.isDuplicate);
     notes.push(`Stored article summary with ID ${result.id}`);
     logToolCall("store_article_summary", params, { 
       status_code: 200, 
