@@ -120,7 +120,7 @@ The app exposes tools via the Model Context Protocol (MCP) for OpenAI Agent Buil
   - `discover_source_endpoints` - Discover RSS/Atom feeds and sitemaps from homepage URL. Required: homepage_url, allowed_domains.
   - `fetch_feed_items` - Parse RSS/Atom feeds with time window filtering (7-day default). Required: feed_url, allowed_domains.
   - `fetch_article` - Extract article content (title, published date, text). Required: url, allowed_domains.
-  - `store_article_summary` - Store ONE article summary to database. Required: report_id, source.name, article.url, article.title, article.summary, article.topics (1-6), article.relevance_score (0.5-1.0), article.selection_reason (20-200 chars). Articles with relevance_score < 0.5 are REJECTED. Optional: source_run_id.
+  - `store_article_summary` - Store ONE article summary to database. Required: report_id, source.name, article.url, article.title, article.summary, article.topics (1-6), article.relevance_score (0.3-1.0), article.selection_reason (20-200 chars). Articles with relevance_score < 0.3 are REJECTED. Optional: source_run_id.
   - `list_article_summaries` - List stored summaries for a report. Required: report_id. Optional: source_run_id.
 - **Available Tools (Insight Agent)**:
   - `fetch_report_article_summaries` - Fetch top article summaries for a report. Required: report_id. Optional: max_items (1-500, default 18). Returns summaries ordered by relevance_score DESC, then published_at DESC. Response fields: id, source_name, summary, published_at.

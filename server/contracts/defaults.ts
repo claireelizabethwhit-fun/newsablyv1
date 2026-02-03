@@ -219,8 +219,8 @@ export function validateRequiredArticleFields(
   
   if (article.relevance_score === undefined || article.relevance_score === null) {
     errors.push("relevance_score is required");
-  } else if (article.relevance_score < 0.5) {
-    errors.push(`relevance_score must be >= 0.5 (received ${article.relevance_score}). Only store relevant articles.`);
+  } else if (article.relevance_score < 0.3) {
+    errors.push(`relevance_score must be >= 0.3 (received ${article.relevance_score}). Only store relevant articles.`);
   } else if (article.relevance_score > 1) {
     errors.push(`relevance_score must be <= 1.0 (received ${article.relevance_score})`);
   }

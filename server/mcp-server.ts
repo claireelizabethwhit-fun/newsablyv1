@@ -143,7 +143,7 @@ export function createMcpServer(): McpServer {
 
   server.tool(
     "store_article_summary",
-    "Store ONE article summary into the database. IMPORTANT: Only store articles with relevance_score >= 0.5. REQUIRED FIELDS for relevance filtering: topics (1-6 themes), relevance_score (0.5-1.0 based on alignment with user's industry profile), selection_reason (20-200 chars explaining why article is relevant). Articles missing these fields or with low relevance will be REJECTED. Returns the stored article ID.",
+    "Store ONE article summary into the database. IMPORTANT: Only store articles with relevance_score >= 0.3. REQUIRED FIELDS for relevance filtering: topics (1-6 themes), relevance_score (0.3-1.0 based on alignment with user's industry profile), selection_reason (20-200 chars explaining why article is relevant). Articles missing these fields or with low relevance will be REJECTED. Returns the stored article ID.",
     storeArticleSummaryInputSchema.shape,
     async (params) => {
       console.log("[MCP] Tool invoked: store_article_summary");
