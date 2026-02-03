@@ -70,10 +70,6 @@ export function TrendingThemesCard({
         })}
       </div>
 
-      {/* Footer Stats */}
-      <div className="mt-4 flex items-center justify-between text-sm">
-        <span className="text-[#64748B]">{themes.length} trending topics</span>
-      </div>
     </div>
   );
 }

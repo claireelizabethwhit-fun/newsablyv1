@@ -80,8 +80,13 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
           const topicsData: { topic: string; count: number }[] = await topicsResponse.json();
           
           if (topicsData.length > 0) {
-            const maxCount = Math.max(...topicsData.map(t => t.count));
-            const convertedThemes: Theme[] = topicsData.map(t => ({
+            // Sort by count descending and take top 10
+            const top10Topics = topicsData
+              .sort((a, b) => b.count - a.count)
+              .slice(0, 10);
+            
+            const maxCount = Math.max(...top10Topics.map(t => t.count));
+            const convertedThemes: Theme[] = top10Topics.map(t => ({
               text: t.topic,
               weight: calculateWeight(t.count, maxCount),
             }));
@@ -176,6 +181,7 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
         {themes.length > 0 && (
           <TrendingThemesCard 
             themes={themes} 
+            subtitle="Top 10 topics by mentions this week"
             onTopicClick={handleTopicClick}
           />
         )}
