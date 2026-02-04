@@ -15,12 +15,13 @@ const interests = [
   'Market Shifts',
   'Product Strategy',
   'Growth & Pricing',
-  'Platforms',
   'Security & Privacy',
   'Regulation',
-  'Delivery',
   'Design & UX',
-  'Leadership'
+  'Leadership',
+  'Mergers & Acquisitions',
+  'Funding, VC & Exits',
+  'Customer Experience'
 ];
 
 export function InterestsScreen({
