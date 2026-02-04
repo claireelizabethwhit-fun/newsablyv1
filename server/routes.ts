@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { storage, type JobTriggerType } from "./storage";
 import { isAuthenticated, getCurrentUserId, toolAuth } from "./auth";

@@ -14,7 +14,7 @@ import pg2 from "pg";
 
 // server/routes.ts
 import { createServer } from "http";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import crypto2 from "crypto";
 
 // shared/schema.ts
