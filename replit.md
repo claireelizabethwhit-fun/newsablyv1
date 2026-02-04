@@ -36,6 +36,8 @@ Preferred communication style: Simple, everyday language.
 The schema follows a multi-tenant news aggregation pattern:
 - **Users & Profiles**: Authentication with separate profile preferences (industry, role, geography, subtopics)
 - **Sources**: Configurable news source configuration with RSS/sitemap URLs
+- **Source-Industry Mappings**: Maps sources to industries with anchor/specialist status
+- **Source-Region Mappings**: Maps sources to geographic regions (e.g., Europe, Global, APAC)
 - **Reports**: User-requested reports with article summaries (consolidated - no separate report_runs)
 - **Jobs**: Unified job queue for all agent types (source_scrolling, insight) with `agent_type` field
 - **Source Runs**: Per-source scraping runs, now reference `reports.id` directly

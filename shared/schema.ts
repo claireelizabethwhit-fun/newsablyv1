@@ -58,6 +58,13 @@ export const sourceIndustryMappings = pgTable("source_industry_mappings", {
   status: varchar("status", { length: 50 }).notNull(),
 });
 
+// Source-Region mappings table - maps sources to geographic regions
+export const sourceRegionMappings = pgTable("source_region_mappings", {
+  id: serial("id").primaryKey(),
+  sourceId: integer("source_id").references(() => sources.id).notNull(),
+  region: varchar("region", { length: 100 }).notNull(),
+});
+
 // Reports table - main tracking table for user-requested reports
 export const reports = pgTable("reports", {
   id: serial("id").primaryKey(),
@@ -256,12 +263,20 @@ export const reportOutputsRelations = relations(reportOutputs, ({ one }) => ({
 
 export const sourcesRelations = relations(sources, ({ many }) => ({
   industryMappings: many(sourceIndustryMappings),
+  regionMappings: many(sourceRegionMappings),
   sourceRuns: many(sourceRuns),
 }));
 
 export const sourceIndustryMappingsRelations = relations(sourceIndustryMappings, ({ one }) => ({
   source: one(sources, {
     fields: [sourceIndustryMappings.sourceId],
+    references: [sources.id],
+  }),
+}));
+
+export const sourceRegionMappingsRelations = relations(sourceRegionMappings, ({ one }) => ({
+  source: one(sources, {
+    fields: [sourceRegionMappings.sourceId],
     references: [sources.id],
   }),
 }));
@@ -286,6 +301,8 @@ export type Source = typeof sources.$inferSelect;
 export type InsertSource = typeof sources.$inferInsert;
 export type SourceIndustryMapping = typeof sourceIndustryMappings.$inferSelect;
 export type InsertSourceIndustryMapping = typeof sourceIndustryMappings.$inferInsert;
+export type SourceRegionMapping = typeof sourceRegionMappings.$inferSelect;
+export type InsertSourceRegionMapping = typeof sourceRegionMappings.$inferInsert;
 export type Report = typeof reports.$inferSelect;
 export type InsertReport = typeof reports.$inferInsert;
 export type SourceRun = typeof sourceRuns.$inferSelect;
