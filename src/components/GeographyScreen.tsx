@@ -12,7 +12,6 @@ interface GeographyScreenProps {
 
 const geographies = [
   'Global',
-  'United States',
   'United Kingdom',
   'Europe',
   'North America',
