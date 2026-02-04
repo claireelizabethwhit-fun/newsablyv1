@@ -1,0 +1,73 @@
+id,name,homepage_url,allowed_domains,seed_rss_urls,seed_sitemap_urls,is_active
+1,TechCrunch,https://techcrunch.com,"[""techcrunch.com""]","[""https://techcrunch.com/feed/""]","[""https://techcrunch.com/sitemap.xml""]",true
+2,The Verge,https://theverge.com,"[""theverge.com""]","[""https://www.theverge.com/rss/index.xml""]","[""https://www.theverge.com/sitemaps""]",true
+3,Wired,https://wired.com,"[""wired.com""]","[""https://www.wired.com/feed/rss""]","[""https://www.wired.com/sitemap.xml""]",true
+4,Ars Technica,https://arstechnica.com,"[""arstechnica.com""]","[""http://feeds.arstechnica.com/arstechnica/index""]","[""https://arstechnica.com/sitemap.xml""]",true
+5,VentureBeat,https://venturebeat.com,"[""venturebeat.com""]","[""https://feeds.venturebeat.com/VentureBeat""]","[""https://venturebeat.com/news-sitemap.xml""]",false
+6,Financial Times,https://www.ft.com,"[""ft.com""]","[""https://www.ft.com/news-feed?format=rss""]","[""https://www.ft.com/sitemaps/news.xml""]",true
+7,Bloomberg,https://www.bloomberg.com,"[""bloomberg.com""]","[""https://feeds.bloomberg.com/technology/news.rss""]","[""https://www.bloomberg.com/sitemap.xml""]",false
+8,The Information,https://www.theinformation.com,"[""theinformation.com""]",[],"[""https://www.theinformation.com/sitemap-news.xml""]",false
+9,Reuters,https://www.reuters.com,"[""reuters.com""]",[],"[""https://www.reuters.com/arc/outboundfeeds/news-sitemap-index/?outputType=xml""]",false
+10,The Wall Street Journal,https://www.wsj.com,"[""wsj.com""]","[""https://feeds.a.dj.com/rss/RSSWorldNews.xml""]","[""https://www.wsj.com/sitemap.xml""]",false
+11,Sifted,https://sifted.eu,"[""sifted.eu""]","[""https://sifted.eu/sector/fintech/feed""]","[""https://sifted.eu/sitemap.xml""]",true
+12,American Banker,https://www.americanbanker.com,"[""americanbanker.com""]",[],"[""https://www.americanbanker.com/sitemap.xml""]",false
+13,Finextra,https://www.finextra.com,"[""finextra.com""]",[],[],false
+14,Retail Dive,https://www.retaildive.com,"[""retaildive.com""]","[""https://www.retaildive.com/feeds/news/""]","[""https://www.retaildive.com/sitemap.xml""]",true
+15,Modern Retail,https://www.modernretail.co,"[""modernretail.co""]","[""https://www.modernretail.co/feed/""]","[""https://www.modernretail.co/sitemap_index.xml""]",true
+16,STAT,https://www.statnews.com,"[""statnews.com""]","[""https://www.statnews.com/feed/""]","[""https://www.statnews.com/sitemap_index.xml""]",true
+17,Fierce Healthcare,https://www.fiercehealthcare.com,"[""fiercehealthcare.com""]","[""https://www.fiercehealthcare.com/rss/xml""]","[""https://www.fiercehealthcare.com/sitemap.xml""]",true
+18,AdExchanger,https://www.adexchanger.com,"[""adexchanger.com""]","[""https://www.adexchanger.com/feed/""]","[""https://www.adexchanger.com/sitemap.xml""]",true
+19,Marketing Brew,https://www.marketingbrew.com,"[""marketingbrew.com""]","[""https://www.marketingbrew.com/feed.xml""]","[""https://www.marketingbrew.com/sitemaps/site.xml""]",true
+20,Supply Chain Dive,https://www.supplychaindive.com,"[""supplychaindive.com""]","[""https://www.supplychaindive.com/feeds/news/""]","[""https://www.supplychaindive.com/sitemap.xml""]",true
+21,GreenBiz,https://www.greenbiz.com,"[""greenbiz.com"",""trellis.net""]","[""https://trellis.net/feed/""]","[""https://trellis.net/sitemap.xml""]",true
+22,Payments Dive,https://www.paymentsdive.com,"[""paymentsdive.com""]","[""https://www.paymentsdive.com/feeds/news/""]","[""https://www.paymentsdive.com/sitemap.xml""]",true
+23,CNBC,https://www.cnbc.com,"[""cnbc.com"",""www.cnbc.com""]","[""https://www.cnbc.com/id/10000664/device/rss/rss.html"",""https://www.cnbc.com/id/10001147/device/rss/rss.html""]","[""https://www.cnbc.com/sitemap.xml""]",true
+24,Fortune,https://fortune.com,"[""fortune.com"",""www.fortune.com""]","[""https://fortune.com/feed/""]","[""https://fortune.com/sitemap.xml""]",true
+25,The Register,https://www.theregister.com,"[""theregister.com"",""www.theregister.com""]","[""https://www.theregister.com/headlines.atom""]","[""https://www.theregister.com/sitemap.xml""]",true
+26,Platformer,https://www.platformer.news,"[""platformer.news"",""www.platformer.news""]","[""https://www.platformer.news/feed""]","[""https://www.platformer.news/sitemap.xml""]",true
+27,FinTech Futures,https://www.fintechfutures.com,"[""https://fintechfutures.com"",""https://www.fintechfutures.com""]","[""https://www.fintechfutures.com/feed/""]","[""https://www.fintechfutures.com/sitemap_index.xml""]",true
+28,The Block,https://www.theblock.co,"[""https://theblock.co"",""https://www.theblock.com""]","[""https://www.theblock.co/rss.xml""]","[""https://www.theblock.co/sitemap.xml""]",true
+29,Insurance Business,https://www.insurancebusinessmag.com,"[""https://insurancebusinessmag.com"",""https://www.insurancebusinessmag.com""]","[""https://www.insurancebusinessmag.com/rss/""]","[""https://www.insurancebusinessmag.com/sitemap.xml""]",true
+30,Digital Insurance,https://www.dig-in.com,"[""https://dig-in.com"",""https://www.dig-in.com""]","[""https://www.dig-in.com/rss""]","[""https://www.dig-in.com/sitemap.xml""]",true
+31,Coverager,https://coverager.com,"[""https://coverager.com""]","[""https://coverager.com/feed/""]","[""https://coverager.com/sitemap_index.xml""]",true
+32,InsurTech Digital,https://insurtechdigital.com,"[""https://insurtechdigital.com""]","[""https://insurtechdigital.com/feed""]","[""https://insurtechdigital.com/sitemap.xml""]",true
+33,HR Dive,https://www.hrdive.com,"[""https://hrdive.com"",""https://www.hrdive.com""]","[""https://www.hrdive.com/feeds/news/""]","[""https://www.hrdive.com/sitemap.xml""]",true
+34,WorkLife,https://www.worklife.news,"[""https://worklife.news""]","[""https://www.worklife.news/feed/""]","[""https://www.worklife.news/sitemap.xml""]",true
+35,People Managing People,https://peoplemanagingpeople.com,"[""https://peoplemanagingpeople.com""]","[""https://peoplemanagingpeople.com/feed/""]","[""https://peoplemanagingpeople.com/sitemap.xml""]",true
+36,Recruiting Daily,https://recruitingdaily.com,"[""https://recruitingdaily.com""]","[""https://recruitingdaily.com/feed/""]","[""https://recruitingdaily.com/sitemap.xml""]",true
+37,Healthcare Dive,https://www.healthcaredive.com,"[""https://healthcaredive.com"",""https://www.healthcaredive.com""]","[""https://www.healthcaredive.com/feeds/news/""]","[""https://www.healthcaredive.com/sitemap.xml""]",true
+38,MedCity News,https://medcitynews.com,"[""https://medcitynews.com""]","[""https://medcitynews.com/feed/""]","[""https://medcitynews.com/sitemap.xml""]",true
+39,MarTech.org,https://martech.org,"[""https://martech.org""]","[""https://martech.org/feed/""]","[""https://martech.org/sitemap.xml""]",true
+40,Sales Hacker,https://www.saleshacker.com,"[""https://saleshacker.com""]","[""https://www.saleshacker.com/feed/""]","[""https://www.saleshacker.com/sitemap.xml""]",true
+41,Canary Media,https://www.canarymedia.com,"[""https://canarymedia.com"",""https://www.canarymedia.com""]","[""https://www.canarymedia.com/rss""]","[""https://www.canarymedia.com/sitemap.xml""]",true
+42,CleanTechnica,https://cleantechnica.com,"[""https://cleantechnica.com""]","[""https://cleantechnica.com/feed/""]","[""https://cleantechnica.com/sitemap.xml""]",true
+43,Energy Monitor,https://www.energymonitor.ai,"[""https://energymonitor.ai""]","[""https://www.energymonitor.ai/feed""]","[""https://www.energymonitor.ai/sitemap.xml""]",true
+44,FreightWaves,https://www.freightwaves.com,"[""https://freightwaves.com""]","[""https://www.freightwaves.com/feed/""]","[""https://www.freightwaves.com/sitemap_index.xml""]",true
+45,Logistics Management,https://www.logisticsmgmt.com,"[""https://logisticsmgmt.com"",""https://www.logisticsmgmt.com""]","[""https://www.logisticsmgmt.com/rss""]","[""https://www.logisticsmgmt.com/sitemap.xml""]",true
+46,Inbound Logistics,https://www.inboundlogistics.com,"[""https://inboundlogistics.com""]","[""https://www.inboundlogistics.com/rss""]","[""https://www.inboundlogistics.com/sitemap.xml""]",true
+47,InfoQ,https://www.infoq.com,"[""https://infoq.com"",""https://www.infoq.com""]","[""https://www.infoq.com/feed/""]","[""https://www.infoq.com/sitemap.xml""]",true
+48,InfoWorld,https://www.infoworld.com,"[""https://infoworld.com"",""https://www.infoworld.com""]","[""https://www.infoworld.com/index.rss""]","[""https://www.infoworld.com/sitemap.xml""]",true
+49,DevOps.com,https://devops.com,"[""https://devops.com""]","[""https://devops.com/feed/""]","[""https://devops.com/sitemap.xml""]",true
+50,Social Media Today,https://www.socialmediatoday.com,"[""https://socialmediatoday.com"",""https://www.socialmediatoday.com""]","[""https://www.socialmediatoday.com/rss""]","[""https://www.socialmediatoday.com/sitemap.xml""]",true
+51,The Markup,https://themarkup.org,"[""https://themarkup.org""]","[""https://themarkup.org/feed""]","[""https://themarkup.org/sitemap.xml""]",true
+52,MIT Technology Review,https://www.technologyreview.com,"[""https://technologyreview.com"",""https://www.technologyreview.com""]","[""https://www.technologyreview.com/feed/""]","[""https://www.technologyreview.com/sitemap.xml""]",true
+53,Wareable,https://www.wareable.com,"[""https://wareable.com"",""https://www.wareable.com""]","[""https://www.wareable.com/feed""]","[""https://www.wareable.com/sitemap.xml""]",true
+54,The Verge Wearables,https://www.theverge.com/wearables,"[""https://theverge.com"",""https://www.theverge.com""]","[""https://www.theverge.com/rss/wearables/index.xml""]","[""https://www.theverge.com/sitemap.xml""]",true
+55,Engadget,https://www.engadget.com,"[""https://engadget.com"",""https://www.engadget.com""]","[""https://www.engadget.com/rss.xml""]","[""https://www.engadget.com/sitemap.xml""]",true
+56,Digital Commerce 360,https://www.digitalcommerce360.com,"[""https://digitalcommerce360.com""]","[""https://www.digitalcommerce360.com/feed/""]","[""https://www.digitalcommerce360.com/sitemap.xml""]",true
+57,Practical Ecommerce,https://www.practicalecommerce.com,"[""https://practicalecommerce.com""]","[""https://www.practicalecommerce.com/feed/""]","[""https://www.practicalecommerce.com/sitemap.xml""]",true
+58,Artificial Lawyer,https://www.artificiallawyer.com,"[""https://artificiallawyer.com""]","[""https://www.artificiallawyer.com/feed/""]","[""https://www.artificiallawyer.com/sitemap.xml""]",true
+59,LawSites,https://www.lawsitesblog.com,"[""https://lawsitesblog.com""]","[""https://www.lawsitesblog.com/feed/""]","[""https://www.lawsitesblog.com/sitemap.xml""]",true
+60,Legaltech News,https://www.law.com/legaltechnews,"[""https://law.com""]","[""https://www.law.com/legaltechnews/rss""]","[""https://www.law.com/sitemap.xml""]",true
+61,ABA Journal,https://www.abajournal.com,"[""https://abajournal.com"",""https://www.abajournal.com""]","[""https://www.abajournal.com/rss""]","[""https://www.abajournal.com/sitemap.xml""]",true
+62,Futurism,https://futurism.com,"[""https://futurism.com""]","[""https://futurism.com/feed""]","[""https://futurism.com/sitemap.xml""]",true
+63,Sifted,https://sifted.eu,"[""sifted.eu""]","""[https://sifted.eu/feed""]","""[https://sifted.eu/sitemap_index.xml""]",true
+64,Tech.eu,https://tech.eu,"[""tech.eu""]","""[https://tech.eu/feed""]","""[https://tech.eu/sitemap_index.xml""]",true
+65,Rest of World,https://restofworld.org,"[""restofworld.org""]","""[https://restofworld.org/feed""]","""[https://restofworld.org/sitemap.xml""]",true
+66,Axios,https://www.axios.com,"[""axios.com""]","""[https://www.axios.com/technology/rss.xml""]","""[https://www.axios.com/sitemap.xml""]",true
+67,Crunchbase News,https://news.crunchbase.com,"[""news.crunchbase.com"", ""crunchbase.com""]","""[https://news.crunchbase.com/feed""]","""[https://news.crunchbase.com/sitemap_index.xml""]",true
+68,Tech in Asia,https://www.techinasia.com,"[""techinasia.com""]","""[https://www.techinasia.com/feed""]","""[https://www.techinasia.com/sitemap.xml""]",true
+69,DealStreetAsia,https://www.dealstreetasia.com,"[""dealstreetasia.com""]","""[https://www.dealstreetasia.com/feed""]","""[https://www.dealstreetasia.com/sitemap_index.xml""]",true
+70,TechCabal,https://techcabal.com,"[""techcabal.com""]","""[https://techcabal.com/feed""]","""[https://techcabal.com/sitemap_index.xml""]",true
+71,Disrupt Africa,https://disrupt-africa.com,"[""disrupt-africa.com""]","""[https://disrupt-africa.com/feed""]","""[https://disrupt-africa.com/sitemap.xml""]",true
+72,Contxto,https://contxto.com,"[""contxto.com""]","""[https://contxto.com/feed""]","""[https://contxto.com/sitemap.xml""]",true
