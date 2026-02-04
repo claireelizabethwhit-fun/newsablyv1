@@ -299,10 +299,12 @@ ${articleText.slice(0, 4000)}`
   }
 }
 
-async function processSourceDirectly(payload: AgentPayload): Promise<{ success: boolean; articlesProcessed: number; error?: string }> {
+async function processSourceDirectly(payload: AgentPayload): Promise<{ success: boolean; articlesFound: number; articlesFetched: number; articlesSummarized: number; error?: string }> {
   try {
     const { source, time_window, profile, constraints, request_context } = payload;
-    let articlesProcessed = 0;
+    let articlesFound = 0;
+    let articlesFetched = 0;
+    let articlesSummarized = 0;
     
     let feedUrls = source.seed_rss_urls || [];
     let sitemapUrls = source.seed_sitemap_urls || [];
@@ -397,15 +399,17 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
       }
     }
     
+    articlesFound = allArticles.length;
+    
     if (allArticles.length === 0) {
       const errorMsg = feedUrls.length === 0 && sitemapUrls.length === 0 
         ? "No RSS feeds or sitemaps configured" 
         : "No articles found in feeds or sitemaps";
-      return { success: false, articlesProcessed: 0, error: errorMsg };
+      return { success: false, articlesFound: 0, articlesFetched: 0, articlesSummarized: 0, error: errorMsg };
     }
     
     const articlesToProcess = allArticles.slice(0, constraints.max_articles_to_summarize);
-    console.log(`[SUMMARIZE] Processing ${articlesToProcess.length} articles from ${source.name}`);
+    console.log(`[SUMMARIZE] Processing ${articlesToProcess.length} of ${articlesFound} articles from ${source.name}`);
     
     for (const article of articlesToProcess) {
       try {
@@ -423,6 +427,7 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
           const articleData = articleResult.data as { text?: string; title?: string; published_date?: string };
           text = articleData.text || "";
           fetchedTitle = articleData.title || "";
+          articlesFetched++;
         }
         
         if (text.length < 100 && article.description && article.description.length >= 50) {
@@ -462,17 +467,17 @@ async function processSourceDirectly(payload: AgentPayload): Promise<{ success: 
         
         console.log(`[SUMMARIZE] Store result:`, storeResult.status_code);
         
-        articlesProcessed++;
+        articlesSummarized++;
       } catch (articleError) {
         console.error(`[SUMMARIZE] Error processing article ${article.url}:`, articleError);
       }
     }
     
-    console.log(`[SUMMARIZE] Completed ${source.name}: ${articlesProcessed} articles summarized`);
+    console.log(`[SUMMARIZE] Completed ${source.name}: ${articlesSummarized} articles summarized (found: ${articlesFound}, fetched: ${articlesFetched})`);
     
-    return { success: true, articlesProcessed };
+    return { success: true, articlesFound, articlesFetched, articlesSummarized };
   } catch (error) {
-    return { success: false, articlesProcessed: 0, error: (error as Error).message };
+    return { success: false, articlesFound: 0, articlesFetched: 0, articlesSummarized: 0, error: (error as Error).message };
   }
 }
 
@@ -572,10 +577,13 @@ async function processJob(job: Job, workerId: string): Promise<void> {
 
       if (result.success) {
         sourceResults[index].status = "completed";
-        sourceResults[index].articlesSummarized = result.articlesProcessed;
+        sourceResults[index].articlesSummarized = result.articlesSummarized;
         
         await storage.updateSourceRun(sourceRun.id, {
           status: "completed",
+          articlesFound: result.articlesFound,
+          articlesFetched: result.articlesFetched,
+          articlesSummarized: result.articlesSummarized,
           finishedAt: new Date(),
         });
       } else {
@@ -584,6 +592,9 @@ async function processJob(job: Job, workerId: string): Promise<void> {
         
         await storage.updateSourceRun(sourceRun.id, {
           status: "failed",
+          articlesFound: result.articlesFound,
+          articlesFetched: result.articlesFetched,
+          articlesSummarized: result.articlesSummarized,
           errorMessage: result.error,
           finishedAt: new Date(),
         });
