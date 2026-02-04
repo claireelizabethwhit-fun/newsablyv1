@@ -8,6 +8,8 @@ var __export = (target, all) => {
 import express2 from "express";
 import cors from "cors";
 import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
+import pg2 from "pg";
 
 // server/routes.ts
 import { createServer } from "http";
@@ -17,28 +19,25 @@ import crypto2 from "crypto";
 // shared/schema.ts
 var schema_exports = {};
 __export(schema_exports, {
-  agentCalls: () => agentCalls,
-  agentCallsRelations: () => agentCallsRelations,
   articleSummaries: () => articleSummaries,
   articleSummariesRelations: () => articleSummariesRelations,
   featureInterestClicks: () => featureInterestClicks,
+  industries: () => industries,
+  jobs: () => jobs,
+  jobsRelations: () => jobsRelations,
   passwordResetTokens: () => passwordResetTokens,
   reportOutputs: () => reportOutputs,
   reportOutputsRelations: () => reportOutputsRelations,
-  reportRuns: () => reportRuns,
-  reportRunsRelations: () => reportRunsRelations,
   reports: () => reports,
   reportsRelations: () => reportsRelations,
   sourceIndustryMappings: () => sourceIndustryMappings,
   sourceIndustryMappingsRelations: () => sourceIndustryMappingsRelations,
+  sourceRegionMappings: () => sourceRegionMappings,
+  sourceRegionMappingsRelations: () => sourceRegionMappingsRelations,
   sourceRuns: () => sourceRuns,
   sourceRunsRelations: () => sourceRunsRelations,
-  sourceScrollingJobs: () => sourceScrollingJobs,
-  sourceScrollingJobsRelations: () => sourceScrollingJobsRelations,
   sources: () => sources,
   sourcesRelations: () => sourcesRelations,
-  toolCalls: () => toolCalls,
-  toolCallsRelations: () => toolCallsRelations,
   userProfiles: () => userProfiles,
   userProfilesRelations: () => userProfilesRelations,
   users: () => users,
@@ -76,12 +75,27 @@ var sources = pgTable("sources", {
   seedSitemapUrls: json("seed_sitemap_urls").$type().default([]),
   isActive: boolean("is_active").default(true).notNull()
 });
+var industries = pgTable("industries", {
+  id: serial("id").primaryKey(),
+  industry: varchar("industry", { length: 100 }).unique().notNull(),
+  mustHaveSignals: json("must_have_signals").$type().default([]),
+  coreEntities: json("core_entities").$type().default([]),
+  adjacentAllowList: json("adjacent_allow_list").$type().default([]),
+  excludeSignals: json("exclude_signals").$type().default([]),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+});
 var sourceIndustryMappings = pgTable("source_industry_mappings", {
   id: serial("id").primaryKey(),
   sourceId: integer("source_id").references(() => sources.id).notNull(),
   industry: varchar("industry", { length: 100 }).notNull(),
   status: varchar("status", { length: 50 }).notNull()
-  // 'anchor' or 'specialist'
+});
+var sourceRegionMappings = pgTable("source_region_mappings", {
+  id: serial("id").primaryKey(),
+  sourceId: integer("source_id").references(() => sources.id).notNull(),
+  region: varchar("region", { length: 100 }).notNull()
 });
 var reports = pgTable("reports", {
   id: serial("id").primaryKey(),
@@ -99,19 +113,9 @@ var reports = pgTable("reports", {
   completedAt: timestamp("completed_at"),
   errorMessage: text("error_message")
 });
-var reportRuns = pgTable("report_runs", {
-  id: serial("id").primaryKey(),
-  reportId: integer("report_id").references(() => reports.id).notNull(),
-  appVersion: varchar("app_version", { length: 50 }),
-  promptVersionSourceScrolling: varchar("prompt_version_source_scrolling", { length: 50 }),
-  promptVersionInsight: varchar("prompt_version_insight", { length: 50 }),
-  status: varchar("status", { length: 50 }).default("running").notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  completedAt: timestamp("completed_at")
-});
 var sourceRuns = pgTable("source_runs", {
   id: serial("id").primaryKey(),
-  reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),
+  reportId: integer("report_id").references(() => reports.id).notNull(),
   sourceId: integer("source_id").references(() => sources.id).notNull(),
   status: varchar("status", { length: 50 }).default("queued").notNull(),
   strategyUsed: varchar("strategy_used", { length: 50 }),
@@ -126,8 +130,7 @@ var sourceRuns = pgTable("source_runs", {
 });
 var articleSummaries = pgTable("article_summaries", {
   id: serial("id").primaryKey(),
-  reportId: integer("report_id"),
-  runId: integer("run_id"),
+  reportId: integer("report_id").references(() => reports.id),
   sourceRunId: integer("source_run_id").references(() => sourceRuns.id),
   requestId: varchar("request_id", { length: 100 }),
   sourceName: varchar("source_name", { length: 255 }),
@@ -145,41 +148,17 @@ var articleSummaries = pgTable("article_summaries", {
 }));
 var reportOutputs = pgTable("report_outputs", {
   id: serial("id").primaryKey(),
-  reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),
+  reportId: integer("report_id").references(() => reports.id).notNull().unique(),
   outputJson: json("output_json").notNull(),
   sourcesScanned: integer("sources_scanned").default(0),
   sourceCoverage: real("source_coverage"),
   executiveSummary: text("executive_summary"),
   keyTakeaways: json("key_takeaways").$type().default([]),
-  whatChanged: json("what_changed").$type().default([]),
-  whyItMatters: json("why_it_matters").$type().default([]),
-  recommendedActions: json("recommended_actions").$type().default([]),
+  watchedChanges: json("watched_changes").$type(),
   reportSummaries: text("report_summaries"),
   sourcesUsed: json("sources_used").$type().default([]),
-  createdAt: timestamp("created_at").defaultNow().notNull()
-});
-var agentCalls = pgTable("agent_calls", {
-  id: serial("id").primaryKey(),
-  reportRunId: integer("report_run_id").references(() => reportRuns.id).notNull(),
-  sourceRunId: integer("source_run_id").references(() => sourceRuns.id),
-  agentName: varchar("agent_name", { length: 50 }).notNull(),
-  requestId: varchar("request_id", { length: 100 }),
-  inputJson: json("input_json"),
-  outputJson: json("output_json"),
-  status: varchar("status", { length: 50 }).default("ok").notNull(),
-  errorMessage: text("error_message"),
-  startedAt: timestamp("started_at"),
-  finishedAt: timestamp("finished_at")
-});
-var toolCalls = pgTable("tool_calls", {
-  id: serial("id").primaryKey(),
-  sourceRunId: integer("source_run_id").references(() => sourceRuns.id).notNull(),
-  toolName: varchar("tool_name", { length: 100 }).notNull(),
-  inputJson: json("input_json"),
-  outputJson: json("output_json"),
-  status: varchar("status", { length: 50 }).default("ok").notNull(),
-  startedAt: timestamp("started_at"),
-  finishedAt: timestamp("finished_at")
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
 });
 var featureInterestClicks = pgTable("feature_interest_clicks", {
   id: serial("id").primaryKey(),
@@ -195,34 +174,28 @@ var passwordResetTokens = pgTable("password_reset_tokens", {
   usedAt: timestamp("used_at"),
   createdAt: timestamp("created_at").defaultNow().notNull()
 });
-var sourceScrollingJobs = pgTable("source_scrolling_jobs", {
+var jobs = pgTable("jobs", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").references(() => users.id).notNull(),
+  agentType: varchar("agent_type", { length: 50 }).notNull(),
   triggerType: varchar("trigger_type", { length: 50 }).notNull(),
-  // 'onboarding' | 'preferences_update' | 'weekly'
   priority: integer("priority").notNull(),
-  // 1=onboarding (highest), 2=preferences_update, 3=weekly (lowest)
   scheduledFor: timestamp("scheduled_for").notNull(),
   status: varchar("status", { length: 50 }).default("queued").notNull(),
-  // 'queued' | 'running' | 'completed' | 'completed_with_errors' | 'failed'
-  // Locking
   lockedAt: timestamp("locked_at"),
   lockedBy: varchar("locked_by", { length: 100 }),
   heartbeatAt: timestamp("heartbeat_at"),
-  // Retry
   attempts: integer("attempts").default(0).notNull(),
   maxAttempts: integer("max_attempts").default(3).notNull(),
   nextRetryAt: timestamp("next_retry_at"),
   lastError: text("last_error"),
-  // Execution metadata
   startedAt: timestamp("started_at"),
   finishedAt: timestamp("finished_at"),
   durationMs: integer("duration_ms"),
-  // Results
-  sourceResults: json("source_results").$type().default([]),
   reportId: integer("report_id").references(() => reports.id),
-  runId: integer("run_id").references(() => reportRuns.id),
-  // Timestamps
+  sourceResults: json("source_results").$type().default([]),
+  parentJobId: integer("parent_job_id"),
+  agentRunId: varchar("agent_run_id", { length: 100 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
 });
@@ -232,21 +205,7 @@ var usersRelations = relations(users, ({ one, many }) => ({
     references: [userProfiles.userId]
   }),
   reports: many(reports),
-  sourceScrollingJobs: many(sourceScrollingJobs)
-}));
-var sourceScrollingJobsRelations = relations(sourceScrollingJobs, ({ one }) => ({
-  user: one(users, {
-    fields: [sourceScrollingJobs.userId],
-    references: [users.id]
-  }),
-  report: one(reports, {
-    fields: [sourceScrollingJobs.reportId],
-    references: [reports.id]
-  }),
-  reportRun: one(reportRuns, {
-    fields: [sourceScrollingJobs.runId],
-    references: [reportRuns.id]
-  })
+  jobs: many(jobs)
 }));
 var userProfilesRelations = relations(userProfiles, ({ one }) => ({
   user: one(users, {
@@ -259,66 +218,65 @@ var reportsRelations = relations(reports, ({ one, many }) => ({
     fields: [reports.userId],
     references: [users.id]
   }),
-  reportRuns: many(reportRuns)
-}));
-var reportRunsRelations = relations(reportRuns, ({ one, many }) => ({
-  report: one(reports, {
-    fields: [reportRuns.reportId],
-    references: [reports.id]
-  }),
   sourceRuns: many(sourceRuns),
-  reportOutputs: many(reportOutputs),
-  agentCalls: many(agentCalls)
+  reportOutput: one(reportOutputs, {
+    fields: [reports.id],
+    references: [reportOutputs.reportId]
+  }),
+  jobs: many(jobs)
 }));
 var sourceRunsRelations = relations(sourceRuns, ({ one, many }) => ({
-  reportRun: one(reportRuns, {
-    fields: [sourceRuns.reportRunId],
-    references: [reportRuns.id]
+  report: one(reports, {
+    fields: [sourceRuns.reportId],
+    references: [reports.id]
   }),
   source: one(sources, {
     fields: [sourceRuns.sourceId],
     references: [sources.id]
   }),
-  articleSummaries: many(articleSummaries),
-  agentCalls: many(agentCalls),
-  toolCalls: many(toolCalls)
+  articleSummaries: many(articleSummaries)
 }));
 var articleSummariesRelations = relations(articleSummaries, ({ one }) => ({
+  report: one(reports, {
+    fields: [articleSummaries.reportId],
+    references: [reports.id]
+  }),
   sourceRun: one(sourceRuns, {
     fields: [articleSummaries.sourceRunId],
     references: [sourceRuns.id]
   })
 }));
 var reportOutputsRelations = relations(reportOutputs, ({ one }) => ({
-  reportRun: one(reportRuns, {
-    fields: [reportOutputs.reportRunId],
-    references: [reportRuns.id]
-  })
-}));
-var agentCallsRelations = relations(agentCalls, ({ one }) => ({
-  reportRun: one(reportRuns, {
-    fields: [agentCalls.reportRunId],
-    references: [reportRuns.id]
-  }),
-  sourceRun: one(sourceRuns, {
-    fields: [agentCalls.sourceRunId],
-    references: [sourceRuns.id]
-  })
-}));
-var toolCallsRelations = relations(toolCalls, ({ one }) => ({
-  sourceRun: one(sourceRuns, {
-    fields: [toolCalls.sourceRunId],
-    references: [sourceRuns.id]
+  report: one(reports, {
+    fields: [reportOutputs.reportId],
+    references: [reports.id]
   })
 }));
 var sourcesRelations = relations(sources, ({ many }) => ({
   industryMappings: many(sourceIndustryMappings),
+  regionMappings: many(sourceRegionMappings),
   sourceRuns: many(sourceRuns)
 }));
 var sourceIndustryMappingsRelations = relations(sourceIndustryMappings, ({ one }) => ({
   source: one(sources, {
     fields: [sourceIndustryMappings.sourceId],
     references: [sources.id]
+  })
+}));
+var sourceRegionMappingsRelations = relations(sourceRegionMappings, ({ one }) => ({
+  source: one(sources, {
+    fields: [sourceRegionMappings.sourceId],
+    references: [sources.id]
+  })
+}));
+var jobsRelations = relations(jobs, ({ one }) => ({
+  user: one(users, {
+    fields: [jobs.userId],
+    references: [users.id]
+  }),
+  report: one(reports, {
+    fields: [jobs.reportId],
+    references: [reports.id]
   })
 }));
 
@@ -335,14 +293,13 @@ var pool = new Pool({ connectionString: process.env.DATABASE_URL });
 var db = drizzle(pool, { schema: schema_exports });
 
 // server/storage.ts
-import { eq, desc, and, inArray, sql } from "drizzle-orm";
+import { eq, desc, and, inArray, lt, gte, isNull, or, sql, asc } from "drizzle-orm";
 var TRIGGER_PRIORITY = {
   onboarding: 1,
   preferences_update: 2,
   weekly: 3
 };
 var DatabaseStorage = class {
-  // Users
   async getUser(id) {
     const [user] = await db.select().from(users).where(eq(users.id, id));
     return user || void 0;
@@ -364,7 +321,6 @@ var DatabaseStorage = class {
   async updateUserPassword(id, passwordHash) {
     await db.update(users).set({ passwordHash }).where(eq(users.id, id));
   }
-  // User Profiles
   async getUserProfile(userId) {
     const [profile] = await db.select().from(userProfiles).where(eq(userProfiles.userId, userId));
     return profile || void 0;
@@ -377,7 +333,6 @@ var DatabaseStorage = class {
     const [updated] = await db.update(userProfiles).set({ ...updates, updatedAt: /* @__PURE__ */ new Date() }).where(eq(userProfiles.userId, userId)).returning();
     return updated || void 0;
   }
-  // Sources
   async getSources() {
     return db.select().from(sources);
   }
@@ -407,7 +362,21 @@ var DatabaseStorage = class {
     const [created] = await db.insert(sourceIndustryMappings).values(mapping).returning();
     return created;
   }
-  // Reports
+  async getSourcesByRegion(region) {
+    const mappings = await db.select().from(sourceRegionMappings).where(eq(sourceRegionMappings.region, region));
+    const results = [];
+    for (const mapping of mappings) {
+      const source = await this.getSource(mapping.sourceId);
+      if (source && source.isActive) {
+        results.push(source);
+      }
+    }
+    return results;
+  }
+  async getIndustryProfile(industryName) {
+    const [industry] = await db.select().from(industries).where(and(eq(industries.industry, industryName), eq(industries.isActive, true)));
+    return industry || void 0;
+  }
   async getReportsByUser(userId) {
     return db.select().from(reports).where(eq(reports.userId, userId)).orderBy(desc(reports.createdAt));
   }
@@ -426,31 +395,12 @@ var DatabaseStorage = class {
       completedAt: status === "complete" || status === "failed" ? /* @__PURE__ */ new Date() : void 0
     }).where(eq(reports.id, id));
   }
-  // Report Runs
-  async getReportRun(id) {
-    const [run] = await db.select().from(reportRuns).where(eq(reportRuns.id, id));
-    return run || void 0;
-  }
-  async getReportRunsByReport(reportId) {
-    return db.select().from(reportRuns).where(eq(reportRuns.reportId, reportId)).orderBy(desc(reportRuns.id));
-  }
-  async createReportRun(run) {
-    const [created] = await db.insert(reportRuns).values(run).returning();
-    return created;
-  }
-  async updateReportRunStatus(id, status) {
-    await db.update(reportRuns).set({
-      status,
-      completedAt: status === "complete" || status === "failed" ? /* @__PURE__ */ new Date() : void 0
-    }).where(eq(reportRuns.id, id));
-  }
-  // Source Runs
   async getSourceRun(id) {
     const [run] = await db.select().from(sourceRuns).where(eq(sourceRuns.id, id));
     return run || void 0;
   }
-  async getSourceRunsByReportRun(reportRunId) {
-    return db.select().from(sourceRuns).where(eq(sourceRuns.reportRunId, reportRunId));
+  async getSourceRunsByReport(reportId) {
+    return db.select().from(sourceRuns).where(eq(sourceRuns.reportId, reportId));
   }
   async createSourceRun(run) {
     const [created] = await db.insert(sourceRuns).values(run).returning();
@@ -459,33 +409,15 @@ var DatabaseStorage = class {
   async updateSourceRun(id, updates) {
     await db.update(sourceRuns).set(updates).where(eq(sourceRuns.id, id));
   }
-  // Article Summaries
   async getArticleSummariesBySourceRun(sourceRunId) {
     return db.select().from(articleSummaries).where(eq(articleSummaries.sourceRunId, sourceRunId));
-  }
-  async getArticleSummariesByReportRun(reportRunId) {
-    const runs = await this.getSourceRunsByReportRun(reportRunId);
-    const runIds = runs.map((r) => r.id);
-    if (runIds.length === 0) return [];
-    const results = [];
-    for (const runId of runIds) {
-      const summaries = await db.select().from(articleSummaries).where(eq(articleSummaries.sourceRunId, runId));
-      results.push(...summaries);
-    }
-    return results;
   }
   async createArticleSummary(summary) {
     const [created] = await db.insert(articleSummaries).values(summary).returning();
     return created;
   }
   async getArticleSummariesByReport(reportId, topicFilter) {
-    const runs = await this.getReportRunsByReport(reportId);
-    if (runs.length === 0) return [];
-    const results = [];
-    for (const run of runs) {
-      const summaries = await this.getArticleSummariesByReportRun(run.id);
-      results.push(...summaries);
-    }
+    const results = await db.select().from(articleSummaries).where(eq(articleSummaries.reportId, reportId));
     if (topicFilter) {
       const normalizedFilter = topicFilter.trim().toLowerCase();
       return results.filter(
@@ -523,7 +455,6 @@ var DatabaseStorage = class {
     }
     const [created] = await db.insert(articleSummaries).values({
       reportId: data.reportId,
-      runId: data.runId,
       sourceRunId: data.sourceRunId,
       requestId: data.requestId,
       sourceName: data.sourceName,
@@ -543,9 +474,6 @@ var DatabaseStorage = class {
     if (filters.reportId != null) {
       conditions.push(eq(articleSummaries.reportId, filters.reportId));
     }
-    if (filters.runId != null) {
-      conditions.push(eq(articleSummaries.runId, filters.runId));
-    }
     if (filters.sourceRunId != null) {
       conditions.push(eq(articleSummaries.sourceRunId, filters.sourceRunId));
     }
@@ -554,41 +482,33 @@ var DatabaseStorage = class {
     }
     return db.select().from(articleSummaries).where(and(...conditions)).orderBy(desc(articleSummaries.relevanceScore), desc(articleSummaries.createdAt)).limit(filters.limit);
   }
-  // Report Outputs
-  async getReportOutput(reportRunId) {
-    const [output] = await db.select().from(reportOutputs).where(eq(reportOutputs.reportRunId, reportRunId));
-    return output || void 0;
+  async getArticleSummariesForInsightAgent(reportId, maxItems) {
+    const results = await db.select().from(articleSummaries).where(eq(articleSummaries.reportId, reportId)).orderBy(
+      sql`${articleSummaries.relevanceScore} DESC NULLS LAST`,
+      sql`${articleSummaries.publishedAt} DESC NULLS LAST`
+    ).limit(maxItems);
+    return results;
   }
-  async getReportOutputByReport(reportId) {
-    const runs = await this.getReportRunsByReport(reportId);
-    if (runs.length === 0) return void 0;
-    const latestRun = runs[0];
-    return this.getReportOutput(latestRun.id);
+  async getReportOutput(reportId) {
+    const [output] = await db.select().from(reportOutputs).where(eq(reportOutputs.reportId, reportId));
+    return output || void 0;
   }
   async createReportOutput(output) {
     const [created] = await db.insert(reportOutputs).values(output).returning();
     return created;
   }
-  // Agent Calls
-  async createAgentCall(call) {
-    const [created] = await db.insert(agentCalls).values(call).returning();
-    return created;
+  async upsertReportOutput(reportId, data) {
+    const existing = await this.getReportOutput(reportId);
+    const isUpdate = !!existing;
+    const [result] = await db.insert(reportOutputs).values({ ...data, reportId }).onConflictDoUpdate({
+      target: reportOutputs.reportId,
+      set: {
+        ...data,
+        updatedAt: /* @__PURE__ */ new Date()
+      }
+    }).returning();
+    return { id: result.id, isUpdate };
   }
-  async getAgentCallsByReportRun(reportRunId) {
-    return db.select().from(agentCalls).where(eq(agentCalls.reportRunId, reportRunId));
-  }
-  async updateAgentCall(id, updates) {
-    await db.update(agentCalls).set(updates).where(eq(agentCalls.id, id));
-  }
-  // Tool Calls
-  async createToolCall(call) {
-    const [created] = await db.insert(toolCalls).values(call).returning();
-    return created;
-  }
-  async getToolCallsBySourceRun(sourceRunId) {
-    return db.select().from(toolCalls).where(eq(toolCalls.sourceRunId, sourceRunId));
-  }
-  // Feature Interest Tracking
   async trackFeatureInterest(userId, featureName) {
     const [created] = await db.insert(featureInterestClicks).values({
       userId,
@@ -596,7 +516,6 @@ var DatabaseStorage = class {
     }).returning();
     return created;
   }
-  // Password Reset Tokens
   async createPasswordResetToken(token) {
     const [created] = await db.insert(passwordResetTokens).values(token).returning();
     return created;
@@ -613,156 +532,190 @@ var DatabaseStorage = class {
   }
   async deleteUserAccount(userId) {
     await db.transaction(async (tx) => {
+      await tx.delete(jobs).where(eq(jobs.userId, userId));
       const userReports = await tx.select({ id: reports.id }).from(reports).where(eq(reports.userId, userId));
       const reportIds = userReports.map((r) => r.id);
       if (reportIds.length > 0) {
-        const userReportRuns = await tx.select({ id: reportRuns.id }).from(reportRuns).where(inArray(reportRuns.reportId, reportIds));
-        const reportRunIds = userReportRuns.map((rr) => rr.id);
-        if (reportRunIds.length > 0) {
-          const userSourceRuns = await tx.select({ id: sourceRuns.id }).from(sourceRuns).where(inArray(sourceRuns.reportRunId, reportRunIds));
-          const sourceRunIds = userSourceRuns.map((sr) => sr.id);
-          if (sourceRunIds.length > 0) {
-            await tx.delete(toolCalls).where(inArray(toolCalls.sourceRunId, sourceRunIds));
-            await tx.delete(articleSummaries).where(inArray(articleSummaries.sourceRunId, sourceRunIds));
-          }
-          await tx.delete(agentCalls).where(inArray(agentCalls.reportRunId, reportRunIds));
-          await tx.delete(reportOutputs).where(inArray(reportOutputs.reportRunId, reportRunIds));
-          await tx.delete(sourceRuns).where(inArray(sourceRuns.reportRunId, reportRunIds));
+        await tx.delete(articleSummaries).where(inArray(articleSummaries.reportId, reportIds));
+        const userSourceRuns = await tx.select({ id: sourceRuns.id }).from(sourceRuns).where(inArray(sourceRuns.reportId, reportIds));
+        const sourceRunIds = userSourceRuns.map((sr) => sr.id);
+        if (sourceRunIds.length > 0) {
+          await tx.delete(articleSummaries).where(inArray(articleSummaries.sourceRunId, sourceRunIds));
         }
-        await tx.delete(reportRuns).where(inArray(reportRuns.reportId, reportIds));
+        await tx.delete(reportOutputs).where(inArray(reportOutputs.reportId, reportIds));
+        await tx.delete(sourceRuns).where(inArray(sourceRuns.reportId, reportIds));
+        await tx.delete(reports).where(inArray(reports.id, reportIds));
       }
-      await tx.delete(reports).where(eq(reports.userId, userId));
       await tx.delete(featureInterestClicks).where(eq(featureInterestClicks.userId, userId));
       await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
-      await tx.delete(sourceScrollingJobs).where(eq(sourceScrollingJobs.userId, userId));
       await tx.delete(userProfiles).where(eq(userProfiles.userId, userId));
       await tx.delete(users).where(eq(users.id, userId));
     });
   }
-  // Source Scrolling Jobs (Job Queue)
-  async enqueueJob(userId, triggerType, scheduledFor = /* @__PURE__ */ new Date()) {
-    const priority = TRIGGER_PRIORITY[triggerType];
-    try {
-      const [job] = await db.insert(sourceScrollingJobs).values({
-        userId,
-        triggerType,
-        priority,
-        scheduledFor,
-        status: "queued"
-      }).onConflictDoNothing().returning();
-      return job || null;
-    } catch (error) {
-      const errorMsg = error.message || "";
-      if (errorMsg.includes("duplicate") || errorMsg.includes("unique")) {
-        return null;
-      }
-      throw error;
-    }
-  }
-  async claimJobs(workerId, limit = 2) {
+  async enqueueJob(userId, agentType, triggerType, scheduledFor, reportId, parentJobId) {
     const now = /* @__PURE__ */ new Date();
-    const result = await db.execute(sql`
-      UPDATE source_scrolling_jobs
-      SET 
-        status = 'running',
-        locked_at = ${now},
-        locked_by = ${workerId},
-        started_at = ${now},
-        heartbeat_at = ${now},
-        attempts = attempts + 1,
-        updated_at = ${now}
-      WHERE id IN (
-        SELECT id FROM source_scrolling_jobs
-        WHERE status = 'queued'
-          AND (next_retry_at IS NULL OR next_retry_at <= ${now})
-          AND locked_at IS NULL
-        ORDER BY priority ASC, scheduled_for ASC
-        FOR UPDATE SKIP LOCKED
-        LIMIT ${limit}
+    const scheduleDate = scheduledFor || now;
+    if (agentType === "source_scrolling") {
+      const startOfDay = new Date(scheduleDate);
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date(scheduleDate);
+      endOfDay.setHours(23, 59, 59, 999);
+      const existingJobs = await db.select().from(jobs).where(and(
+        eq(jobs.userId, userId),
+        eq(jobs.agentType, agentType),
+        eq(jobs.triggerType, triggerType),
+        gte(jobs.scheduledFor, startOfDay),
+        lt(jobs.scheduledFor, endOfDay)
+      ));
+      if (triggerType === "preferences_update") {
+        const MAX_DAILY_PREFERENCES_UPDATES = 3;
+        if (existingJobs.length >= MAX_DAILY_PREFERENCES_UPDATES) {
+          return null;
+        }
+      } else {
+        if (existingJobs.length > 0) {
+          return null;
+        }
+      }
+    }
+    const [created] = await db.insert(jobs).values({
+      userId,
+      agentType,
+      triggerType,
+      priority: TRIGGER_PRIORITY[triggerType],
+      scheduledFor: scheduleDate,
+      status: "queued",
+      reportId: reportId || null,
+      parentJobId: parentJobId || null
+    }).returning();
+    return created;
+  }
+  async getDailyJobCount(userId, triggerType) {
+    const now = /* @__PURE__ */ new Date();
+    const startOfDay = new Date(now);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(now);
+    endOfDay.setHours(23, 59, 59, 999);
+    const result = await db.select().from(jobs).where(and(
+      eq(jobs.userId, userId),
+      eq(jobs.agentType, "source_scrolling"),
+      eq(jobs.triggerType, triggerType),
+      gte(jobs.scheduledFor, startOfDay),
+      lt(jobs.scheduledFor, endOfDay)
+    ));
+    return result.length;
+  }
+  async claimJobs(workerId, agentType, limit = 2) {
+    const now = /* @__PURE__ */ new Date();
+    const availableJobs = await db.select().from(jobs).where(and(
+      eq(jobs.agentType, agentType),
+      eq(jobs.status, "queued"),
+      lt(jobs.scheduledFor, now),
+      isNull(jobs.lockedAt),
+      or(
+        isNull(jobs.nextRetryAt),
+        lt(jobs.nextRetryAt, now)
       )
-      RETURNING *
-    `);
-    return result.rows || [];
+    )).orderBy(asc(jobs.priority), asc(jobs.scheduledFor)).limit(limit);
+    if (availableJobs.length === 0) {
+      return [];
+    }
+    const claimedJobs = [];
+    for (const job of availableJobs) {
+      const [claimed] = await db.update(jobs).set({
+        lockedAt: now,
+        lockedBy: workerId,
+        heartbeatAt: now,
+        status: "running",
+        startedAt: job.startedAt || now,
+        attempts: job.attempts + 1,
+        updatedAt: now
+      }).where(and(
+        eq(jobs.id, job.id),
+        isNull(jobs.lockedAt)
+      )).returning();
+      if (claimed) {
+        claimedJobs.push(claimed);
+      }
+    }
+    return claimedJobs;
+  }
+  async getLatestJobForReport(reportId, agentType) {
+    let query = db.select().from(jobs).where(eq(jobs.reportId, reportId));
+    if (agentType) {
+      query = db.select().from(jobs).where(and(
+        eq(jobs.reportId, reportId),
+        eq(jobs.agentType, agentType)
+      ));
+    }
+    const result = await query.orderBy(desc(jobs.createdAt)).limit(1);
+    return result[0];
   }
   async updateJobHeartbeat(jobId) {
-    await db.update(sourceScrollingJobs).set({
-      heartbeatAt: /* @__PURE__ */ new Date(),
-      updatedAt: /* @__PURE__ */ new Date()
-    }).where(eq(sourceScrollingJobs.id, jobId));
+    await db.update(jobs).set({ heartbeatAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq(jobs.id, jobId));
   }
   async completeJob(jobId, data) {
-    const job = await this.getJob(jobId);
     const now = /* @__PURE__ */ new Date();
+    const job = await this.getJob(jobId);
     const durationMs = job?.startedAt ? now.getTime() - job.startedAt.getTime() : null;
-    await db.update(sourceScrollingJobs).set({
+    await db.update(jobs).set({
       status: data.status,
-      sourceResults: data.sourceResults,
-      reportId: data.reportId,
-      runId: data.runId,
       finishedAt: now,
       durationMs,
       lockedAt: null,
       lockedBy: null,
+      sourceResults: data.sourceResults || [],
+      reportId: data.reportId || job?.reportId,
       updatedAt: now
-    }).where(eq(sourceScrollingJobs.id, jobId));
+    }).where(eq(jobs.id, jobId));
   }
   async failJob(jobId, error, sourceResults) {
+    const now = /* @__PURE__ */ new Date();
     const job = await this.getJob(jobId);
     if (!job) return;
-    const now = /* @__PURE__ */ new Date();
+    const shouldRetry = job.attempts < job.maxAttempts;
+    const retryDelay = Math.pow(2, job.attempts) * 60 * 1e3;
+    const nextRetryAt = shouldRetry ? new Date(now.getTime() + retryDelay) : null;
     const durationMs = job.startedAt ? now.getTime() - job.startedAt.getTime() : null;
-    const attempts = job.attempts;
-    const maxAttempts = job.maxAttempts;
-    if (attempts < maxAttempts) {
-      const backoffMinutes = Math.pow(4, attempts - 1);
-      const nextRetryAt = new Date(now.getTime() + backoffMinutes * 60 * 1e3);
-      await db.update(sourceScrollingJobs).set({
-        status: "queued",
-        lastError: error,
-        sourceResults: sourceResults || job.sourceResults,
-        nextRetryAt,
-        lockedAt: null,
-        lockedBy: null,
-        finishedAt: now,
-        durationMs,
-        updatedAt: now
-      }).where(eq(sourceScrollingJobs.id, jobId));
-    } else {
-      await db.update(sourceScrollingJobs).set({
-        status: "failed",
-        lastError: error,
-        sourceResults: sourceResults || job.sourceResults,
-        finishedAt: now,
-        durationMs,
-        lockedAt: null,
-        lockedBy: null,
-        updatedAt: now
-      }).where(eq(sourceScrollingJobs.id, jobId));
-    }
+    await db.update(jobs).set({
+      status: shouldRetry ? "queued" : "failed",
+      finishedAt: shouldRetry ? null : now,
+      durationMs,
+      lockedAt: null,
+      lockedBy: null,
+      lastError: error,
+      nextRetryAt,
+      sourceResults: sourceResults || job.sourceResults,
+      updatedAt: now
+    }).where(eq(jobs.id, jobId));
   }
   async cleanupStuckJobs(staleMinutes = 5) {
-    const staleThreshold = new Date(Date.now() - staleMinutes * 60 * 1e3);
-    const result = await db.execute(sql`
-      UPDATE source_scrolling_jobs
-      SET 
-        status = 'queued',
-        locked_at = NULL,
-        locked_by = NULL,
-        next_retry_at = NOW() + INTERVAL '1 minute',
-        last_error = 'Job timed out (worker likely crashed)',
-        updated_at = NOW()
-      WHERE status = 'running'
-        AND locked_at < ${staleThreshold}
-      RETURNING id
-    `);
-    return (result.rows || []).length;
+    const threshold = new Date(Date.now() - staleMinutes * 60 * 1e3);
+    const stuckJobs = await db.select().from(jobs).where(and(
+      eq(jobs.status, "running"),
+      lt(jobs.heartbeatAt, threshold)
+    ));
+    if (stuckJobs.length === 0) {
+      return 0;
+    }
+    const stuckJobIds = stuckJobs.map((j) => j.id);
+    await db.update(jobs).set({
+      status: "queued",
+      lockedAt: null,
+      lockedBy: null,
+      lastError: "Job timed out (no heartbeat)",
+      updatedAt: /* @__PURE__ */ new Date()
+    }).where(inArray(jobs.id, stuckJobIds));
+    return stuckJobs.length;
   }
   async getActiveUsersForWeeklyJobs() {
-    const usersWithProfiles = await db.select({ userId: userProfiles.userId }).from(userProfiles).where(sql`${userProfiles.industry} IS NOT NULL`);
-    return usersWithProfiles.map((u) => u.userId);
+    const oneWeekAgo = /* @__PURE__ */ new Date();
+    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+    const activeUsers = await db.select({ userId: userProfiles.userId }).from(userProfiles).where(gte(userProfiles.updatedAt, oneWeekAgo));
+    return activeUsers.map((u) => u.userId);
   }
   async getJob(jobId) {
-    const [job] = await db.select().from(sourceScrollingJobs).where(eq(sourceScrollingJobs.id, jobId));
+    const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId));
     return job || void 0;
   }
 };
@@ -831,7 +784,11 @@ function extractDomain(url) {
 function isDomainAllowed(url, allowedDomains) {
   const domain = extractDomain(url);
   if (!domain) return false;
-  const normalizedAllowed = allowedDomains.map((d) => d.replace(/^www\./, "").toLowerCase());
+  const normalizedAllowed = allowedDomains.map((d) => {
+    const extracted = extractDomain(d);
+    if (extracted) return extracted.toLowerCase();
+    return d.replace(/^www\./, "").toLowerCase();
+  });
   const normalizedDomain = domain.toLowerCase();
   return normalizedAllowed.some(
     (allowed) => normalizedDomain === allowed || normalizedDomain.endsWith("." + allowed)
@@ -950,7 +907,6 @@ var schemaVersionSchema = z.literal("v1").optional().describe(
 var requestContextSchema = z.object({
   request_id: z.string().optional().describe("Request ID for tracing (optional, server generates UUID if missing)"),
   report_id: z.string().describe("Report ID (required)"),
-  run_id: z.string().describe("Run ID (required)"),
   source_run_id: z.string().optional().describe("Source run ID (optional)")
 }).describe("Context for the request");
 var allowedDomainsSchema = z.array(z.string()).min(1).describe(
@@ -991,7 +947,6 @@ var storeArticleSummaryInputSchema = z.object({
   request_context: z.object({
     request_id: z.string().optional().describe("Request ID for tracing (optional, server generates UUID)"),
     report_id: z.string().describe("Report ID (required)"),
-    run_id: z.string().describe("Run ID (required)"),
     source_run_id: z.string().optional().describe("Source run ID (optional)")
   }).describe("Context for the request"),
   source: z.object({
@@ -1001,22 +956,49 @@ var storeArticleSummaryInputSchema = z.object({
     url: z.string().describe("Article URL (required)"),
     title: z.string().describe("Article title (required)"),
     published_at: z.string().optional().describe("Published date YYYY-MM-DD (optional, server defaults to null)"),
-    topics: z.array(z.string()).max(6).optional().describe("Topics/tags (optional, default: [], max: 6)"),
-    relevance_score: z.number().min(0).max(1).optional().describe("Relevance score 0-1 (optional, default: 0)"),
-    selection_reason: z.string().optional().describe("Why this article was selected (optional, default: '')"),
+    topics: z.array(z.string().min(2).max(50)).min(1).max(6).describe("Topics/tags (REQUIRED, 1-6 topics, each 2-50 chars). Must identify key themes."),
+    relevance_score: z.number().min(0.4).max(1).describe("Relevance score 0.4-1.0 (REQUIRED). Only store articles with score >= 0.4. Score based on alignment with user's industry profile, subtopics, and must_have_signals."),
+    selection_reason: z.string().min(20).max(200).describe("Why this article was selected (REQUIRED, 20-200 chars). Explain relevance to user's industry and interests."),
     summary: z.string().describe("Article summary (required)"),
     evidence_urls: z.array(z.string()).max(1).optional().describe("Evidence URLs (optional, server auto-fills with [article.url])")
-  }).describe("Article data to store")
+  }).describe("Article data to store - IMPORTANT: Only store articles with relevance_score >= 0.4")
 });
 var listArticleSummariesInputSchema = z.object({
   schema_version: schemaVersionSchema,
   request_context: z.object({
     report_id: z.string().describe("Report ID (required)"),
-    run_id: z.string().describe("Run ID (required)"),
     source_run_id: z.string().optional().describe("Filter to specific source run (optional)")
   }).describe("Context for the query"),
   limit: z.number().min(1).max(500).optional().describe("Max items to return (optional, default: 200, max: 500)")
 });
+var fetchReportArticleSummariesInputSchema = z.object({
+  schema_version: schemaVersionSchema,
+  report_id: z.number().describe("Report ID to fetch summaries for (required)"),
+  max_items: z.number().min(1).max(500).optional().describe("Max items to return (optional, default: 250, max: 500)")
+});
+var bulletStringSchema = z.string().min(12).max(160).describe("Bullet point text (12-160 chars)");
+var watchedChangeItemSchema = z.object({
+  whatChanged: z.array(bulletStringSchema).min(3).max(6).describe("What changed bullets (3-6 items, each 12-160 chars)"),
+  whyItMatters: z.array(bulletStringSchema).min(3).max(6).describe("Why it matters bullets (3-6 items, each 12-160 chars)"),
+  recommendedActions: z.array(bulletStringSchema).min(3).max(6).describe("Recommended actions bullets (3-6 items, each 12-160 chars)")
+}).strict().describe("Single watched change item - strict mode rejects unknown properties");
+var upsertReportOutputInputSchema = z.object({
+  schema_version: z.literal("v1").describe("Schema version (must be 'v1')"),
+  request_context: z.object({
+    request_id: z.string().optional().describe("Request ID for tracing (optional)"),
+    reportId: z.number().int().positive().describe("Report ID (required, positive integer)"),
+    insight_run_id: z.string().optional().describe("Insight run ID (optional)")
+  }).describe("Context for the request"),
+  output: z.object({
+    schemaVersion: z.literal("v1").describe("Output schema version (must be 'v1')"),
+    executiveSummary: z.string().min(20).max(650).describe("Executive summary (20-650 chars)"),
+    keyTakeaways: z.array(z.string().min(12).max(160)).min(3).max(7).describe("Key takeaways (3-7 items, each 12-160 chars)"),
+    watchedChanges: z.array(watchedChangeItemSchema).min(2).max(6).describe("Watched changes (2-6 items)"),
+    sourcesUsed: z.array(z.string().max(120)).max(60).describe("Sources used (max 60 items, each max 120 chars)"),
+    sourcesScanned: z.number().int().min(0).max(200).describe("Number of sources scanned (0-200)"),
+    sourceCoverage: z.number().min(0).max(1).describe("Source coverage ratio (0-1)")
+  }).describe("Insight agent output data")
+}).strict().describe("Upsert report output input - strict mode rejects unknown properties");
 var toolResponseSchema = z.object({
   schema_version: z.literal("v1"),
   status_code: z.number(),
@@ -1102,6 +1084,28 @@ function parseOptionalIntId(value, fieldName) {
   }
   return parseIntId(value, fieldName);
 }
+function validateRequiredArticleFields(article) {
+  const errors = [];
+  if (!article.topics || article.topics.length === 0) {
+    errors.push("topics is required (at least 1 topic)");
+  } else if (article.topics.some((t) => !t || t.length < 2)) {
+    errors.push("each topic must be at least 2 characters");
+  }
+  if (article.relevance_score === void 0 || article.relevance_score === null) {
+    errors.push("relevance_score is required");
+  } else if (article.relevance_score < 0.4) {
+    errors.push(`relevance_score must be >= 0.4 (received ${article.relevance_score}). Only store relevant articles.`);
+  } else if (article.relevance_score > 1) {
+    errors.push(`relevance_score must be <= 1.0 (received ${article.relevance_score})`);
+  }
+  if (!article.selection_reason || article.selection_reason.trim().length < 20) {
+    errors.push("selection_reason is required (at least 20 characters explaining why this article is relevant)");
+  }
+  return {
+    isValid: errors.length === 0,
+    errors
+  };
+}
 function normalizeArticleForStorage(article) {
   const warnings = [];
   const { evidence_urls, warning: evidenceWarning } = normalizeEvidenceUrls(
@@ -1111,7 +1115,7 @@ function normalizeArticleForStorage(article) {
   if (evidenceWarning) {
     warnings.push(evidenceWarning);
   }
-  let topics = article.topics || [];
+  let topics = article.topics;
   if (topics.length > 6) {
     warnings.push(`Trimmed topics from ${topics.length} to 6`);
     topics = topics.slice(0, 6);
@@ -1123,7 +1127,7 @@ function normalizeArticleForStorage(article) {
     published_at: normalizeDate2(article.published_at),
     topics,
     relevance_score: toFiniteNumberOrDefault(article.relevance_score, 0),
-    selection_reason: article.selection_reason ?? "",
+    selection_reason: article.selection_reason.trim(),
     evidence_urls
   };
   return { article: normalized, warnings };
@@ -1132,7 +1136,6 @@ function normalizeRequestContext(context) {
   return {
     request_id: ensureRequestId(context.request_id),
     report_id: context.report_id,
-    run_id: context.run_id,
     source_run_id: context.source_run_id || null
   };
 }
@@ -1655,7 +1658,88 @@ async function fetchArticle(params) {
   }
 }
 async function fetchSitemapUrls(params) {
-  return createResponse(501, [], [], ["Sitemap fetching not yet implemented - Phase 2"], []);
+  const startTime = Date.now();
+  const warnings = [];
+  const errors = [];
+  const notes = [];
+  try {
+    const sitemap_url = params.sitemap_url;
+    const allowed_domains = params.allowed_domains || [];
+    const time_window = params.time_window;
+    const max_urls = params.max_urls || 50;
+    const timeout_ms = params.timeout_ms || DEFAULTS.TIMEOUT_MS;
+    if (!sitemap_url) {
+      errors.push("sitemap_url is required");
+      return createResponse(400, { urls: [], count: 0 }, warnings, errors, notes);
+    }
+    notes.push(`Fetching sitemap: ${sitemap_url}`);
+    const result = await safeFetch(sitemap_url, {
+      timeoutMs: timeout_ms,
+      allowedDomains: allowed_domains.length > 0 ? allowed_domains : void 0
+    });
+    if (!result.ok) {
+      errors.push(result.error || `HTTP ${result.status}`);
+      logToolCall("fetch_sitemap_urls", params, { status_code: result.status || 500, duration_ms: Date.now() - startTime });
+      return createResponse(result.status || 500, { urls: [], count: 0 }, warnings, errors, notes);
+    }
+    const text2 = result.text || "";
+    const urls = [];
+    const isSitemapIndex = text2.includes("<sitemapindex");
+    const decodeXmlEntities = (str) => {
+      return str.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+    };
+    if (isSitemapIndex) {
+      const sitemapMatches = text2.matchAll(/<sitemap>[\s\S]*?<loc>([^<]+)<\/loc>[\s\S]*?<\/sitemap>/gi);
+      for (const match of sitemapMatches) {
+        const loc = decodeXmlEntities(match[1].trim());
+        if (loc.includes("news") || loc.includes("article")) {
+          urls.push({ url: loc });
+        }
+      }
+      if (urls.length === 0) {
+        const allSitemaps = text2.matchAll(/<loc>([^<]+)<\/loc>/gi);
+        for (const match of allSitemaps) {
+          urls.push({ url: decodeXmlEntities(match[1].trim()) });
+        }
+      }
+      notes.push(`Found sitemap index with ${urls.length} sub-sitemaps`);
+    } else {
+      const urlMatches = text2.matchAll(/<url>[\s\S]*?<loc>([^<]+)<\/loc>[\s\S]*?(?:<lastmod>([^<]+)<\/lastmod>)?[\s\S]*?(?:<news:title>([^<]+)<\/news:title>)?[\s\S]*?<\/url>/gi);
+      for (const match of urlMatches) {
+        const loc = decodeXmlEntities(match[1].trim());
+        const lastmod = match[2]?.trim();
+        const title = match[3] ? decodeXmlEntities(match[3].trim()) : void 0;
+        if (time_window?.start_date && time_window?.end_date && lastmod) {
+          const dateStr = lastmod.split("T")[0];
+          if (dateStr < time_window.start_date || dateStr > time_window.end_date) {
+            continue;
+          }
+        }
+        if (allowed_domains.length > 0 && !isDomainAllowed(loc, allowed_domains)) {
+          continue;
+        }
+        urls.push({ url: loc, lastmod, title });
+      }
+      notes.push(`Parsed ${urls.length} URLs from sitemap`);
+    }
+    const cappedUrls = urls.slice(0, max_urls);
+    if (urls.length > max_urls) {
+      notes.push(`Capped URLs from ${urls.length} to ${max_urls}`);
+    }
+    logToolCall("fetch_sitemap_urls", params, { status_code: 200, duration_ms: Date.now() - startTime, itemCount: cappedUrls.length });
+    return createResponse(200, {
+      sitemap_url,
+      is_index: isSitemapIndex,
+      urls: cappedUrls,
+      count: cappedUrls.length,
+      total_found: urls.length
+    }, warnings, errors, notes);
+  } catch (error) {
+    console.error("Error in fetchSitemapUrls:", error);
+    errors.push(error.message);
+    logToolCall("fetch_sitemap_urls", params, { status_code: 500, duration_ms: Date.now() - startTime, error_code: "internal_error" });
+    return createResponse(500, { urls: [], count: 0 }, warnings, errors, notes);
+  }
 }
 async function discoverHomepageArticles(params) {
   return createResponse(501, [], [], ["Homepage discovery not yet implemented - Phase 2"], []);
@@ -1668,13 +1752,22 @@ async function storeArticleSummary(params) {
   const warnings = [];
   const errors = [];
   const notes = [];
+  console.log("[STORE_ARTICLE_SUMMARY] === INCOMING PAYLOAD ===");
+  console.log("[STORE_ARTICLE_SUMMARY] Full params:", JSON.stringify(params, null, 2));
+  console.log("[STORE_ARTICLE_SUMMARY] schema_version:", params.schema_version);
+  console.log("[STORE_ARTICLE_SUMMARY] request_context:", JSON.stringify(params.request_context));
+  console.log("[STORE_ARTICLE_SUMMARY] source:", JSON.stringify(params.source));
+  console.log("[STORE_ARTICLE_SUMMARY] article keys:", params.article ? Object.keys(params.article) : "undefined");
+  if (params.article) {
+    console.log("[STORE_ARTICLE_SUMMARY] article.topics:", params.article.topics);
+    console.log("[STORE_ARTICLE_SUMMARY] article.relevance_score:", params.article.relevance_score);
+    console.log("[STORE_ARTICLE_SUMMARY] article.selection_reason:", params.article.selection_reason?.substring(0, 50));
+  }
   try {
     const { request_context, source, article } = params;
+    console.log("[STORE_ARTICLE_SUMMARY] Step 1: Validating required fields...");
     if (!request_context?.report_id) {
       errors.push("request_context.report_id is required");
-    }
-    if (!request_context?.run_id) {
-      errors.push("request_context.run_id is required");
     }
     if (!source?.name) {
       errors.push("source.name is required");
@@ -1689,25 +1782,40 @@ async function storeArticleSummary(params) {
       errors.push("article.summary is required");
     }
     if (errors.length > 0) {
+      console.log("[STORE_ARTICLE_SUMMARY] FAILED Step 1 - Required fields missing:", errors);
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
+    console.log("[STORE_ARTICLE_SUMMARY] PASSED Step 1 - Required fields present");
+    console.log("[STORE_ARTICLE_SUMMARY] Step 2: Validating URL format...");
     try {
       new URL(article.url);
+      console.log("[STORE_ARTICLE_SUMMARY] PASSED Step 2 - URL is valid");
     } catch {
       errors.push("article.url is not a valid URL");
+      console.log("[STORE_ARTICLE_SUMMARY] FAILED Step 2 - Invalid URL:", article.url);
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_url" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
-    if (article.relevance_score !== void 0 && (article.relevance_score < 0 || article.relevance_score > 1)) {
-      errors.push("article.relevance_score must be between 0 and 1");
-      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_relevance_score" });
+    console.log("[STORE_ARTICLE_SUMMARY] Step 3: Validating relevance fields...");
+    console.log("[STORE_ARTICLE_SUMMARY] - topics:", article.topics);
+    console.log("[STORE_ARTICLE_SUMMARY] - relevance_score:", article.relevance_score);
+    console.log("[STORE_ARTICLE_SUMMARY] - selection_reason length:", article.selection_reason?.length);
+    const relevanceValidation = validateRequiredArticleFields({
+      topics: article.topics,
+      relevance_score: article.relevance_score,
+      selection_reason: article.selection_reason
+    });
+    if (!relevanceValidation.isValid) {
+      errors.push(...relevanceValidation.errors);
+      console.log("[STORE_ARTICLE_SUMMARY] FAILED Step 3 - Relevance validation errors:", relevanceValidation.errors);
+      logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "missing_relevance_fields" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
+    console.log("[STORE_ARTICLE_SUMMARY] PASSED Step 3 - Relevance fields valid");
     const normalizedContext = normalizeRequestContext({
       request_id: request_context.request_id,
       report_id: request_context.report_id,
-      run_id: request_context.run_id,
       source_run_id: request_context.source_run_id
     });
     const { article: normalizedArticle, warnings: articleWarnings } = normalizeArticleForStorage({
@@ -1721,30 +1829,31 @@ async function storeArticleSummary(params) {
       evidence_urls: article.evidence_urls
     });
     warnings.push(...articleWarnings);
+    console.log("[STORE_ARTICLE_SUMMARY] PASSED Step 4 - Article normalized");
+    console.log("[STORE_ARTICLE_SUMMARY] Step 5: Validating ID formats...");
+    console.log("[STORE_ARTICLE_SUMMARY] - report_id:", normalizedContext.report_id);
+    console.log("[STORE_ARTICLE_SUMMARY] - source_run_id:", normalizedContext.source_run_id);
     const reportIdResult = parseIntId(normalizedContext.report_id, "request_context.report_id");
-    const runIdResult = parseIntId(normalizedContext.run_id, "request_context.run_id");
     const sourceRunIdResult = parseOptionalIntId(normalizedContext.source_run_id, "request_context.source_run_id");
     if (reportIdResult.error) {
       errors.push(reportIdResult.error);
-    }
-    if (runIdResult.error) {
-      errors.push(runIdResult.error);
     }
     if (sourceRunIdResult.error) {
       errors.push(sourceRunIdResult.error);
     }
     if (errors.length > 0) {
+      console.log("[STORE_ARTICLE_SUMMARY] FAILED Step 5 - ID format errors:", errors);
       logToolCall("store_article_summary", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "invalid_id_format" });
       return createResponse(400, { id: null }, warnings, errors, notes);
     }
+    console.log("[STORE_ARTICLE_SUMMARY] PASSED Step 5 - IDs valid (reportId:", reportIdResult.value, ", sourceRunId:", sourceRunIdResult.value, ")");
     const reportId = reportIdResult.value;
-    const runId = runIdResult.value;
     let sourceRunId = sourceRunIdResult.value;
+    console.log("[STORE_ARTICLE_SUMMARY] Step 6: Storing to database...");
     let result;
     try {
       result = await storage.storeArticleSummary({
         reportId,
-        runId,
         sourceRunId,
         requestId: normalizedContext.request_id,
         sourceName: source.name,
@@ -1764,7 +1873,6 @@ async function storeArticleSummary(params) {
         sourceRunId = null;
         result = await storage.storeArticleSummary({
           reportId,
-          runId,
           sourceRunId: null,
           requestId: normalizedContext.request_id,
           sourceName: source.name,
@@ -1781,6 +1889,7 @@ async function storeArticleSummary(params) {
         throw dbError;
       }
     }
+    console.log("[STORE_ARTICLE_SUMMARY] SUCCESS - Stored with ID:", result.id, "isDuplicate:", result.isDuplicate);
     notes.push(`Stored article summary with ID ${result.id}`);
     logToolCall("store_article_summary", params, {
       status_code: 200,
@@ -1807,21 +1916,14 @@ async function listArticleSummaries(params) {
     if (!request_context?.report_id) {
       errors.push("request_context.report_id is required");
     }
-    if (!request_context?.run_id) {
-      errors.push("request_context.run_id is required");
-    }
     if (errors.length > 0) {
       logToolCall("list_article_summaries", params, { status_code: 400, duration_ms: Date.now() - startTime, error_code: "validation_failed" });
       return createResponse(400, { items: [] }, warnings, errors, notes);
     }
     const reportIdResult = parseIntId(request_context.report_id, "request_context.report_id");
-    const runIdResult = parseIntId(request_context.run_id, "request_context.run_id");
     const sourceRunIdResult = parseOptionalIntId(request_context?.source_run_id, "request_context.source_run_id");
     if (reportIdResult.error) {
       errors.push(reportIdResult.error);
-    }
-    if (runIdResult.error) {
-      errors.push(runIdResult.error);
     }
     if (sourceRunIdResult.error) {
       errors.push(sourceRunIdResult.error);
@@ -1832,11 +1934,9 @@ async function listArticleSummaries(params) {
     }
     const limit = clampNumber(params.limit, 200, 500);
     const reportId = reportIdResult.value;
-    const runId = runIdResult.value;
     const sourceRunId = sourceRunIdResult.value;
     const items = await storage.listArticleSummaries({
       reportId,
-      runId,
       sourceRunId,
       limit
     });
@@ -1854,6 +1954,120 @@ async function listArticleSummaries(params) {
     return createResponse(500, { items: [] }, warnings, errors, notes);
   }
 }
+async function fetchReportArticleSummaries(params) {
+  const startTime = Date.now();
+  const warnings = [];
+  const errors = [];
+  const notes = [];
+  try {
+    const { report_id, max_items } = params;
+    if (report_id === void 0 || report_id === null) {
+      errors.push("report_id is required");
+      logToolCall("fetch_report_article_summaries", params, {
+        status_code: 400,
+        duration_ms: Date.now() - startTime,
+        error_code: "missing_report_id"
+      });
+      return createResponse(400, { report_id: null, items: [] }, warnings, errors, notes);
+    }
+    if (typeof report_id !== "number" || !Number.isInteger(report_id) || report_id <= 0) {
+      errors.push("report_id must be a positive integer");
+      logToolCall("fetch_report_article_summaries", params, {
+        status_code: 400,
+        duration_ms: Date.now() - startTime,
+        error_code: "invalid_report_id"
+      });
+      return createResponse(400, { report_id: null, items: [] }, warnings, errors, notes);
+    }
+    const maxItems = clamp(max_items ?? 18, 1, 500);
+    const summaries = await storage.getArticleSummariesForInsightAgent(report_id, maxItems);
+    const items = summaries.map((s) => ({
+      id: `summary_${s.id}`,
+      source_name: s.sourceName ?? "",
+      summary: s.summary ?? "",
+      published_at: s.publishedAt ?? ""
+    }));
+    notes.push(`Retrieved ${items.length} article summaries for report_id ${report_id}`);
+    logToolCall("fetch_report_article_summaries", { report_id }, {
+      status_code: 200,
+      duration_ms: Date.now() - startTime,
+      itemCount: items.length
+    });
+    return createResponse(200, {
+      report_id,
+      items
+    }, warnings, errors, notes);
+  } catch (error) {
+    console.error("Error in fetchReportArticleSummaries:", error);
+    errors.push(error.message);
+    logToolCall("fetch_report_article_summaries", params, {
+      status_code: 500,
+      duration_ms: Date.now() - startTime,
+      error_code: "internal_error"
+    });
+    return createResponse(500, { report_id: null, items: [] }, warnings, errors, notes);
+  }
+}
+async function upsertReportOutput(params) {
+  const startTime = Date.now();
+  const warnings = [];
+  const errors = [];
+  const notes = [];
+  try {
+    const parseResult = upsertReportOutputInputSchema.safeParse(params);
+    if (!parseResult.success) {
+      const zodErrors = parseResult.error.issues.map(
+        (e) => `${String(e.path.join("."))}: ${e.message}`
+      );
+      errors.push(...zodErrors);
+      logToolCall("upsert_report_output", params, {
+        status_code: 400,
+        duration_ms: Date.now() - startTime,
+        error_code: "validation_failed"
+      });
+      return createResponse(400, { id: null }, warnings, errors, notes);
+    }
+    const input = parseResult.data;
+    const { request_context, output } = input;
+    const reportId = request_context.reportId;
+    const sanitizedOutput = {
+      ...output,
+      executiveSummary: output.executiveSummary ?? "",
+      keyTakeaways: output.keyTakeaways.map((t) => t ?? ""),
+      watchedChanges: output.watchedChanges.map((wc) => ({
+        whatChanged: wc.whatChanged.map((s) => s ?? ""),
+        whyItMatters: wc.whyItMatters.map((s) => s ?? ""),
+        recommendedActions: wc.recommendedActions.map((s) => s ?? "")
+      })),
+      sourcesUsed: output.sourcesUsed.map((s) => s ?? "")
+    };
+    const result = await storage.upsertReportOutput(reportId, {
+      outputJson: sanitizedOutput,
+      executiveSummary: sanitizedOutput.executiveSummary,
+      keyTakeaways: sanitizedOutput.keyTakeaways,
+      watchedChanges: sanitizedOutput.watchedChanges,
+      sourcesUsed: sanitizedOutput.sourcesUsed,
+      sourcesScanned: sanitizedOutput.sourcesScanned,
+      sourceCoverage: sanitizedOutput.sourceCoverage
+    });
+    const action = result.isUpdate ? "updated" : "inserted";
+    notes.push(`Successfully ${action} report output for reportId ${reportId}`);
+    logToolCall("upsert_report_output", { reportId, action, outputId: result.id }, {
+      status_code: 200,
+      duration_ms: Date.now() - startTime
+    });
+    return createResponse(200, { id: result.id }, warnings, errors, notes);
+  } catch (error) {
+    console.error("Error in upsertReportOutput:", error);
+    errors.push(error.message);
+    logToolCall("upsert_report_output", params, {
+      status_code: 500,
+      duration_ms: Date.now() - startTime,
+      error_code: "internal_error"
+    });
+    return createResponse(500, { id: null }, warnings, errors, notes);
+  }
+}
 var toolHandlers = {
   discover_source_endpoints: discoverSourceEndpoints,
   fetch_feed_items: fetchFeedItems,
@@ -1862,7 +2076,9 @@ var toolHandlers = {
   fetch_article: fetchArticle,
   fetch_articles_batch: fetchArticlesBatch,
   store_article_summary: storeArticleSummary,
-  list_article_summaries: listArticleSummaries
+  list_article_summaries: listArticleSummaries,
+  fetch_report_article_summaries: fetchReportArticleSummaries,
+  upsert_report_output: upsertReportOutput
 };
 
 // server/tools-router.ts
@@ -1883,35 +2099,43 @@ router.get("/sources", async (req, res) => {
   }
 });
 router.post("/discover_source_endpoints", async (req, res) => {
-  const result = await discoverSourceEndpoints(req.body);
+  const result = await toolHandlers.discover_source_endpoints(req.body);
   res.json(result);
 });
 router.post("/fetch_feed_items", async (req, res) => {
-  const result = await fetchFeedItems(req.body);
+  const result = await toolHandlers.fetch_feed_items(req.body);
   res.json(result);
 });
 router.post("/fetch_sitemap_urls", async (req, res) => {
-  const result = await fetchSitemapUrls(req.body);
+  const result = await toolHandlers.fetch_sitemap_urls(req.body);
   res.json(result);
 });
 router.post("/discover_homepage_articles", async (req, res) => {
-  const result = await discoverHomepageArticles(req.body);
+  const result = await toolHandlers.discover_homepage_articles(req.body);
   res.json(result);
 });
 router.post("/fetch_article", async (req, res) => {
-  const result = await fetchArticle(req.body);
+  const result = await toolHandlers.fetch_article(req.body);
   res.json(result);
 });
 router.post("/fetch_articles_batch", async (req, res) => {
-  const result = await fetchArticlesBatch(req.body);
+  const result = await toolHandlers.fetch_articles_batch(req.body);
   res.json(result);
 });
 router.post("/store_article_summary", async (req, res) => {
-  const result = await storeArticleSummary(req.body);
+  const result = await toolHandlers.store_article_summary(req.body);
   res.json(result);
 });
 router.post("/list_article_summaries", async (req, res) => {
-  const result = await listArticleSummaries(req.body);
+  const result = await toolHandlers.list_article_summaries(req.body);
+  res.json(result);
+});
+router.post("/fetch_report_article_summaries", async (req, res) => {
+  const result = await toolHandlers.fetch_report_article_summaries(req.body);
+  res.json(result);
+});
+router.post("/upsert_report_output", async (req, res) => {
+  const result = await toolHandlers.upsert_report_output(req.body);
   res.json(result);
 });
 var tools_router_default = router;
@@ -1938,10 +2162,11 @@ async function runSourceScrollingAgentForSource(sourceRunId) {
       {
         sourceRunId,
         sourceName,
+        reportId: sourceRun.reportId,
         title: `Breaking: Major Development in ${sourceName} Coverage`,
         summary: "This is a stub summary for testing the end-to-end flow. In production, this would contain an AI-generated summary of the article content.",
         url: `https://example.com/article-${sourceRunId}-1`,
-        publishedAt: /* @__PURE__ */ new Date(),
+        publishedAt: (/* @__PURE__ */ new Date()).toISOString(),
         topics: ["Technology", "Business"],
         relevanceScore: 0.85,
         selectionReason: "High relevance to user's industry and interests"
@@ -1949,10 +2174,11 @@ async function runSourceScrollingAgentForSource(sourceRunId) {
       {
         sourceRunId,
         sourceName,
+        reportId: sourceRun.reportId,
         title: `Analysis: Industry Trends from ${sourceName}`,
         summary: "Another stub summary demonstrating the article summarization pipeline. Real summaries would highlight key insights and actionable information.",
         url: `https://example.com/article-${sourceRunId}-2`,
-        publishedAt: /* @__PURE__ */ new Date(),
+        publishedAt: (/* @__PURE__ */ new Date()).toISOString(),
         topics: ["Market Trends", "Strategy"],
         relevanceScore: 0.78,
         selectionReason: "Matches user's selected subtopics"
@@ -1960,10 +2186,11 @@ async function runSourceScrollingAgentForSource(sourceRunId) {
       {
         sourceRunId,
         sourceName,
+        reportId: sourceRun.reportId,
         title: `Report: Key Metrics and Insights`,
         summary: "Third stub article summary. The source scrolling agent would analyze multiple articles and select the most relevant ones for the user's profile.",
         url: `https://example.com/article-${sourceRunId}-3`,
-        publishedAt: /* @__PURE__ */ new Date(),
+        publishedAt: (/* @__PURE__ */ new Date()).toISOString(),
         topics: ["Analytics", "Performance"],
         relevanceScore: 0.72,
         selectionReason: "Contains actionable metrics relevant to PM role"
@@ -1990,18 +2217,14 @@ async function runSourceScrollingAgentForSource(sourceRunId) {
     throw error;
   }
 }
-async function runInsightAgentForReport(reportRunId) {
+async function runInsightAgentForReport(reportId) {
   try {
-    const reportRun = await storage.getReportRun(reportRunId);
-    if (!reportRun) {
-      throw new Error(`Report run ${reportRunId} not found`);
-    }
-    const report = await storage.getReport(reportRun.reportId);
+    const report = await storage.getReport(reportId);
     if (!report) {
-      throw new Error(`Report ${reportRun.reportId} not found`);
+      throw new Error(`Report ${reportId} not found`);
     }
     await delay(STUB_DELAY_MS);
-    const summaries = await storage.getArticleSummariesByReportRun(reportRunId);
+    const summaries = await storage.getArticleSummariesByReport(reportId);
     const sourcesUsed = [...new Set(summaries.map((s) => s.sourceName).filter(Boolean))];
     const dummyOutput = {
       generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -2014,63 +2237,52 @@ async function runInsightAgentForReport(reportRunId) {
         "New regulatory developments may impact product roadmaps",
         "Competitor activity suggests shifting priorities toward AI integration"
       ],
-      whatChanged: [
-        "Funding environment stabilizing after Q3 volatility",
-        "Enterprise adoption rates exceeding analyst projections",
-        "Supply chain constraints easing in APAC region"
-      ],
-      whyItMatters: [
-        "Product teams should prioritize AI feature development",
-        "Regulatory compliance may require roadmap adjustments",
-        "Market timing favorable for expansion initiatives"
-      ],
-      recommendedActions: [
-        "Review competitive positioning against new market entrants",
-        "Assess regulatory impact on current product features",
-        "Consider partnership opportunities in emerging segments"
+      watchedChanges: [
+        {
+          whatChanged: ["Funding environment stabilizing after Q3 volatility"],
+          whyItMatters: ["May signal increased investment opportunities"],
+          recommendedActions: ["Review funding pipeline priorities"]
+        },
+        {
+          whatChanged: ["Enterprise adoption rates exceeding analyst projections"],
+          whyItMatters: ["Market timing advantage for enterprise-focused products"],
+          recommendedActions: ["Accelerate enterprise feature development"]
+        }
       ],
       articleCount: summaries.length,
       sourcesUsed
     };
     await storage.createReportOutput({
-      reportRunId,
+      reportId,
       outputJson: dummyOutput,
       sourcesScanned: sourcesUsed.length,
       sourceCoverage: 1,
       executiveSummary: dummyOutput.executiveSummary,
       keyTakeaways: dummyOutput.keyTakeaways,
-      whatChanged: dummyOutput.whatChanged,
-      whyItMatters: dummyOutput.whyItMatters,
-      recommendedActions: dummyOutput.recommendedActions,
+      watchedChanges: dummyOutput.watchedChanges,
       sourcesUsed
     });
-    await storage.updateReportRunStatus(reportRunId, "complete");
-    await storage.updateReportStatus(reportRun.reportId, "complete");
+    await storage.updateReportStatus(reportId, "complete");
   } catch (error) {
-    console.error(`Error in insight agent for report run ${reportRunId}:`, error);
-    const reportRun = await storage.getReportRun(reportRunId);
-    if (reportRun) {
-      await storage.updateReportRunStatus(reportRunId, "failed");
-      await storage.updateReportStatus(
-        reportRun.reportId,
-        "failed",
-        error instanceof Error ? error.message : "Unknown error"
-      );
-    }
+    console.error(`Error in insight agent for report ${reportId}:`, error);
+    await storage.updateReportStatus(
+      reportId,
+      "failed",
+      error instanceof Error ? error.message : "Unknown error"
+    );
     throw error;
   }
 }
-async function runReportOrchestration(reportId, reportRunId) {
+async function runReportOrchestration(reportId) {
   try {
-    const sourceRuns2 = await storage.getSourceRunsByReportRun(reportRunId);
+    const sourceRuns2 = await storage.getSourceRunsByReport(reportId);
     for (const sourceRun of sourceRuns2) {
       await runSourceScrollingAgentForSource(sourceRun.id);
     }
-    await runInsightAgentForReport(reportRunId);
+    await runInsightAgentForReport(reportId);
     console.log(`Report ${reportId} completed successfully`);
   } catch (error) {
     console.error(`Report orchestration failed for report ${reportId}:`, error);
-    await storage.updateReportRunStatus(reportRunId, "failed");
     await storage.updateReportStatus(
       reportId,
       "failed",
@@ -2250,7 +2462,7 @@ function createMcpServer() {
   );
   server.tool(
     "store_article_summary",
-    "Store ONE article summary into the database. Server auto-fills optional fields (schema_version, request_id, evidence_urls, etc). Returns the stored article ID.",
+    "Store ONE article summary into the database. IMPORTANT: Only store articles with relevance_score >= 0.4. REQUIRED FIELDS for relevance filtering: topics (1-6 themes), relevance_score (0.4-1.0 based on alignment with user's industry profile), selection_reason (20-200 chars explaining why article is relevant). Articles missing these fields or with low relevance will be REJECTED. Returns the stored article ID.",
     storeArticleSummaryInputSchema.shape,
     async (params) => {
       console.log("[MCP] Tool invoked: store_article_summary");
@@ -2274,6 +2486,32 @@ function createMcpServer() {
       };
     }
   );
+  server.tool(
+    "fetch_report_article_summaries",
+    "Fetch stored article summaries for a report run (used by Insight Agent). Returns items ordered by published_at DESC (most recent first), then relevance_score DESC. Does NOT scrape the web - reads from database only.",
+    fetchReportArticleSummariesInputSchema.shape,
+    async (params) => {
+      console.log("[MCP] Tool invoked: fetch_report_article_summaries");
+      const result = await toolHandlers.fetch_report_article_summaries(params);
+      console.log("[MCP] fetch_report_article_summaries completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    }
+  );
+  server.tool(
+    "upsert_report_output",
+    "Upsert (insert or update) a single report_outputs row for a given reportId, storing the Insight Agent's final output. Validates all fields strictly with string length and array sizes. Returns { data: { id } } on success.",
+    upsertReportOutputInputSchema.shape,
+    async (params) => {
+      console.log("[MCP] Tool invoked: upsert_report_output");
+      const result = await toolHandlers.upsert_report_output(params);
+      console.log("[MCP] upsert_report_output completed:", result.errors.length > 0 ? "with errors" : "success");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }]
+      };
+    }
+  );
   return server;
 }
 
@@ -2282,21 +2520,14 @@ import crypto from "crypto";
 function generateUUID() {
   return crypto.randomUUID();
 }
-var DEFAULT_WORKFLOW_ID = "wf_6968f81ddfe08190944fe4fe4dee1a1d02954009604f5688";
-var DEFAULT_OPENAI_API_URL = "https://api.openai.com/v1/responses";
-function getWorkflowId() {
-  return process.env.SOURCE_SCROLLING_WORKFLOW_ID || DEFAULT_WORKFLOW_ID;
-}
-function getOpenAIApiUrl() {
-  return process.env.OPENAI_API_URL || DEFAULT_OPENAI_API_URL;
-}
 var WORKER_CONFIG = {
   POLL_INTERVAL_MS: 1e4,
   JOBS_PER_TICK: 2,
   MAX_CONCURRENT_OPENAI_CALLS: 10,
   STUCK_JOB_THRESHOLD_MINUTES: 5,
   HEARTBEAT_INTERVAL_MS: 3e4,
-  MIN_SOURCES_FOR_SUCCESS: 3
+  MIN_SOURCES_FOR_SUCCESS: 4,
+  MAX_SOURCES_PER_JOB: 11
 };
 var Semaphore = class {
   constructor(permits) {
@@ -2335,13 +2566,12 @@ function getTimeWindow() {
     end_date: formatDateUTC(endDate)
   };
 }
-function buildAgentPayload(requestId, reportId, runId, sourceRunId, source, profile) {
-  return {
+function buildAgentPayload(requestId, reportId, sourceRunId, source, profile, industryProfile) {
+  const payload = {
     schema_version: "v1",
     request_context: {
       request_id: requestId,
       report_id: reportId,
-      run_id: runId,
       source_run_id: sourceRunId
     },
     source: {
@@ -2364,38 +2594,258 @@ function buildAgentPayload(requestId, reportId, runId, sourceRunId, source, prof
       max_article_chars: DEFAULTS.MAX_CHARS
     }
   };
+  if (industryProfile) {
+    payload.profile.industry_profile = {
+      must_have_signals: industryProfile.mustHaveSignals || [],
+      core_entities: industryProfile.coreEntities || [],
+      adjacent_allow_list: industryProfile.adjacentAllowList || [],
+      exclude_signals: industryProfile.excludeSignals || []
+    };
+  }
+  return payload;
 }
-async function callOpenAIWorkflow(payload) {
+async function summarizeArticle(articleText, title, profile) {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    return { success: false, error: "OPENAI_API_KEY not configured" };
+    throw new Error("OPENAI_API_KEY not configured");
+  }
+  console.log(`[OPENAI] Calling API for article: ${title.slice(0, 50)}...`);
+  let industryContext = "";
+  const mustHaveSignals = profile.industry_profile?.must_have_signals || [];
+  if (profile.industry_profile) {
+    const { must_have_signals, core_entities, adjacent_allow_list, exclude_signals } = profile.industry_profile;
+    const contextParts = [];
+    if (must_have_signals?.length) {
+      contextParts.push(`Key signals to highlight: ${must_have_signals.join(", ")}`);
+    }
+    if (core_entities?.length) {
+      contextParts.push(`Important entities: ${core_entities.join(", ")}`);
+    }
+    if (adjacent_allow_list?.length) {
+      contextParts.push(`Related topics of interest: ${adjacent_allow_list.join(", ")}`);
+    }
+    if (exclude_signals?.length) {
+      contextParts.push(`Topics to de-emphasize: ${exclude_signals.join(", ")}`);
+    }
+    if (contextParts.length > 0) {
+      industryContext = `
+
+Industry Context:
+${contextParts.join("\n")}`;
+    }
   }
   await openAISemaphore.acquire();
   try {
-    const response = await fetch(getOpenAIApiUrl(), {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${apiKey}`
       },
       body: JSON.stringify({
-        workflow_id: getWorkflowId(),
-        input: payload
+        model: "gpt-4o",
+        messages: [
+          {
+            role: "system",
+            content: `You are a news analyst helping product managers stay informed. Analyze articles for relevance to the ${profile.industry_definition} industry.${industryContext}
+
+You must respond with valid JSON in this exact format:
+{
+  "summary": "2-3 sentence summary highlighting key insights",
+  "topics": ["topic1", "topic2", "topic3"],
+  "relevance_score": 0.7,
+  "selection_reason": "Brief explanation of why this article is relevant"
+}
+
+Rules:
+- summary: 2-3 sentences, focus on implications for product managers
+- topics: 1-6 topic tags (2-50 chars each) that describe the article themes
+- relevance_score: 0.0-1.0 based on alignment with the user's industry (${profile.industry_definition}), subtopics (${profile.subtopics.join(", ")}), and key signals${mustHaveSignals.length > 0 ? ` (${mustHaveSignals.slice(0, 5).join(", ")})` : ""}
+- selection_reason: 20-200 chars explaining why this article matters to a ${profile.industry_definition} product manager`
+          },
+          {
+            role: "user",
+            content: `Analyze and summarize this article:
+
+Title: ${title}
+
+Article:
+${articleText.slice(0, 4e3)}`
+          }
+        ],
+        max_tokens: 500,
+        temperature: 0.3,
+        response_format: { type: "json_object" }
       })
     });
     if (!response.ok) {
       const errorText = await response.text();
-      return { success: false, error: `OpenAI API error: ${response.status} - ${errorText}` };
+      console.error(`[OPENAI] API error: ${response.status} - ${errorText}`);
+      throw new Error(`OpenAI API error: ${response.status} - ${errorText}`);
     }
     const result = await response.json();
-    return {
-      success: true,
-      agentRunId: result.id || result.run_id || "unknown"
-    };
-  } catch (error) {
-    return { success: false, error: `Network error: ${error.message}` };
+    const content = result.choices?.[0]?.message?.content || "{}";
+    try {
+      const parsed = JSON.parse(content);
+      const summary = parsed.summary || "Summary unavailable";
+      const topics = Array.isArray(parsed.topics) && parsed.topics.length > 0 ? parsed.topics.slice(0, 6).map((t) => String(t).slice(0, 50)) : [profile.industry_definition || "General"];
+      const relevance_score = typeof parsed.relevance_score === "number" ? Math.max(0.4, Math.min(1, parsed.relevance_score)) : 0.5;
+      const selection_reason = parsed.selection_reason && parsed.selection_reason.length >= 20 ? parsed.selection_reason.slice(0, 200) : `Relevant to ${profile.industry_definition} industry trends and insights.`;
+      console.log(`[OPENAI] Success: ${summary.slice(0, 100)}... (score: ${relevance_score})`);
+      return { summary, topics, relevance_score, selection_reason };
+    } catch (parseError) {
+      console.error(`[OPENAI] JSON parse error, using fallback:`, parseError);
+      return {
+        summary: content.slice(0, 600),
+        topics: [profile.industry_definition || "General"],
+        relevance_score: 0.5,
+        selection_reason: `Relevant to ${profile.industry_definition} industry trends.`
+      };
+    }
   } finally {
     openAISemaphore.release();
+  }
+}
+async function processSourceDirectly(payload) {
+  try {
+    const { source, time_window, profile, constraints, request_context } = payload;
+    let articlesFound = 0;
+    let articlesFetched = 0;
+    let articlesSummarized = 0;
+    let feedUrls = source.seed_rss_urls || [];
+    let sitemapUrls = source.seed_sitemap_urls || [];
+    if (feedUrls.length === 0 && sitemapUrls.length === 0 && source.homepage_url) {
+      const discoverResult = await discoverSourceEndpoints({
+        homepage_url: source.homepage_url,
+        allowed_domains: source.allowed_domains,
+        max_candidates_per_type: 10
+      });
+      if (discoverResult.status_code === 200 && discoverResult.data) {
+        const discovered = discoverResult.data;
+        feedUrls = discovered.homepage_discovery?.discovered_feeds?.slice(0, 5) || [];
+        sitemapUrls = discovered.homepage_discovery?.discovered_sitemaps?.slice(0, 3) || [];
+      }
+    }
+    const allArticles = [];
+    for (const feedUrl of feedUrls.slice(0, 3)) {
+      const feedResult = await fetchFeedItems({
+        feed_url: feedUrl,
+        allowed_domains: source.allowed_domains,
+        time_window: { start_date: time_window.start_date, end_date: time_window.end_date },
+        max_items_in_window: 10
+      });
+      if (feedResult.status_code === 200 && feedResult.data) {
+        const feedData = feedResult.data;
+        allArticles.push(...feedData.items || []);
+      }
+    }
+    if (allArticles.length === 0 && sitemapUrls.length > 0) {
+      console.log(`[SITEMAP] RSS failed for ${source.name}, trying ${sitemapUrls.length} sitemaps`);
+      for (const sitemapUrl of sitemapUrls.slice(0, 2)) {
+        const sitemapResult = await fetchSitemapUrls({
+          sitemap_url: sitemapUrl,
+          allowed_domains: source.allowed_domains,
+          time_window: { start_date: time_window.start_date, end_date: time_window.end_date },
+          max_urls: 20
+        });
+        if (sitemapResult.status_code === 200 && sitemapResult.data) {
+          const sitemapData = sitemapResult.data;
+          if (sitemapData.is_index && sitemapData.urls && sitemapData.urls.length > 0) {
+            const newsSitemap = sitemapData.urls[0];
+            console.log(`[SITEMAP] Following sitemap index to: ${newsSitemap.url}`);
+            const nestedResult = await fetchSitemapUrls({
+              sitemap_url: newsSitemap.url,
+              allowed_domains: source.allowed_domains,
+              time_window: { start_date: time_window.start_date, end_date: time_window.end_date },
+              max_urls: 20
+            });
+            if (nestedResult.status_code === 200 && nestedResult.data) {
+              const nestedData = nestedResult.data;
+              for (const item of nestedData.urls || []) {
+                allArticles.push({
+                  url: item.url,
+                  title: item.title || "",
+                  published_date: item.lastmod?.split("T")[0]
+                });
+              }
+            }
+          } else {
+            for (const item of sitemapData.urls || []) {
+              allArticles.push({
+                url: item.url,
+                title: item.title || "",
+                published_date: item.lastmod?.split("T")[0]
+              });
+            }
+          }
+        }
+      }
+      if (allArticles.length > 0) {
+        console.log(`[SITEMAP] Found ${allArticles.length} articles from sitemaps for ${source.name}`);
+      }
+    }
+    articlesFound = allArticles.length;
+    if (allArticles.length === 0) {
+      const errorMsg = feedUrls.length === 0 && sitemapUrls.length === 0 ? "No RSS feeds or sitemaps configured" : "No articles found in feeds or sitemaps";
+      return { success: false, articlesFound: 0, articlesFetched: 0, articlesSummarized: 0, error: errorMsg };
+    }
+    const articlesToProcess = allArticles.slice(0, constraints.max_articles_to_summarize);
+    console.log(`[SUMMARIZE] Processing ${articlesToProcess.length} of ${articlesFound} articles from ${source.name}`);
+    for (const article of articlesToProcess) {
+      try {
+        let text2 = "";
+        let fetchedTitle = "";
+        let contentSource = "page";
+        const articleResult = await fetchArticle({
+          url: article.url,
+          allowed_domains: source.allowed_domains,
+          max_chars: constraints.max_article_chars
+        });
+        if (articleResult.status_code === 200 && articleResult.data) {
+          const articleData = articleResult.data;
+          text2 = articleData.text || "";
+          fetchedTitle = articleData.title || "";
+          articlesFetched++;
+        }
+        if (text2.length < 100 && article.description && article.description.length >= 50) {
+          text2 = article.description;
+          contentSource = "rss";
+          console.log(`[SUMMARIZE] Using RSS description for ${article.title} (${text2.length} chars)`);
+        }
+        if (text2.length < 50) {
+          console.log(`[SUMMARIZE] Skipping ${article.url}: insufficient content (${text2.length} chars)`);
+          continue;
+        }
+        const titleToUse = article.title || fetchedTitle || "Untitled";
+        console.log(`[SUMMARIZE] Generating summary for: ${titleToUse} (${text2.length} chars from ${contentSource})`);
+        const summaryResult = await summarizeArticle(text2, titleToUse, profile);
+        console.log(`[SUMMARIZE] Got summary (${summaryResult.summary.length} chars, score: ${summaryResult.relevance_score}), storing...`);
+        const storeResult = await storeArticleSummary({
+          request_context: {
+            report_id: String(request_context.report_id),
+            source_run_id: String(request_context.source_run_id)
+          },
+          source: { name: source.name },
+          article: {
+            url: article.url,
+            title: titleToUse,
+            summary: summaryResult.summary,
+            topics: summaryResult.topics,
+            relevance_score: summaryResult.relevance_score,
+            selection_reason: summaryResult.selection_reason,
+            published_at: article.published_date
+          }
+        });
+        console.log(`[SUMMARIZE] Store result:`, storeResult.status_code);
+        articlesSummarized++;
+      } catch (articleError) {
+        console.error(`[SUMMARIZE] Error processing article ${article.url}:`, articleError);
+      }
+    }
+    console.log(`[SUMMARIZE] Completed ${source.name}: ${articlesSummarized} articles summarized (found: ${articlesFound}, fetched: ${articlesFetched})`);
+    return { success: true, articlesFound, articlesFetched, articlesSummarized };
+  } catch (error) {
+    return { success: false, articlesFound: 0, articlesFetched: 0, articlesSummarized: 0, error: error.message };
   }
 }
 async function processJob(job, workerId) {
@@ -2405,10 +2855,32 @@ async function processJob(job, workerId) {
     await storage.failJob(job.id, "User profile not found or missing industry");
     return;
   }
-  const sources2 = await storage.getSourcesByIndustry(profile.industry);
-  if (sources2.length === 0) {
+  const industryProfile = await storage.getIndustryProfile(profile.industry);
+  if (industryProfile) {
+    console.log(`[WORKER ${workerId}] Loaded industry profile for ${profile.industry} with ${industryProfile.mustHaveSignals?.length || 0} signals`);
+  } else {
+    console.log(`[WORKER ${workerId}] No industry profile found for ${profile.industry}, using basic profile`);
+  }
+  const industrySources = await storage.getSourcesByIndustry(profile.industry);
+  if (industrySources.length === 0) {
     await storage.failJob(job.id, `No sources found for industry: ${profile.industry}`);
     return;
+  }
+  let sources2 = [...industrySources];
+  if (profile.geography) {
+    const regionSources = await storage.getSourcesByRegion(profile.geography);
+    console.log(`[WORKER ${workerId}] Found ${regionSources.length} regional sources for ${profile.geography}`);
+    const sourceMap = /* @__PURE__ */ new Map();
+    for (const s of industrySources) {
+      sourceMap.set(s.id, s);
+    }
+    for (const s of regionSources) {
+      if (!sourceMap.has(s.id)) {
+        sourceMap.set(s.id, { ...s, status: "regional" });
+      }
+    }
+    sources2 = Array.from(sourceMap.values());
+    console.log(`[WORKER ${workerId}] Combined sources: ${industrySources.length} industry + ${regionSources.length} regional = ${sources2.length} unique`);
   }
   const timeWindow = getTimeWindow();
   const report = await storage.createReport({
@@ -2423,13 +2895,7 @@ async function processJob(job, workerId) {
     timeWindowEnd: new Date(timeWindow.end_date),
     status: "running"
   });
-  const reportRun = await storage.createReportRun({
-    reportId: report.id,
-    appVersion: "1.0.0",
-    promptVersionSourceScrolling: "v1",
-    status: "running"
-  });
-  const sourceResults = sources2.slice(0, 5).map((s) => ({
+  const sourceResults = sources2.slice(0, WORKER_CONFIG.MAX_SOURCES_PER_JOB).map((s) => ({
     sourceId: s.id,
     sourceName: s.name,
     status: "pending"
@@ -2442,9 +2908,9 @@ async function processJob(job, workerId) {
     }
   }, WORKER_CONFIG.HEARTBEAT_INTERVAL_MS);
   try {
-    const sourceRunPromises = sources2.slice(0, 5).map(async (source, index) => {
+    const sourceRunPromises = sources2.slice(0, WORKER_CONFIG.MAX_SOURCES_PER_JOB).map(async (source, index) => {
       const sourceRun = await storage.createSourceRun({
-        reportRunId: reportRun.id,
+        reportId: report.id,
         sourceId: source.id,
         status: "running",
         startedAt: /* @__PURE__ */ new Date()
@@ -2454,17 +2920,20 @@ async function processJob(job, workerId) {
       const payload = buildAgentPayload(
         requestId,
         report.id,
-        reportRun.id,
         sourceRun.id,
         source,
-        profile
+        profile,
+        industryProfile
       );
-      const result = await callOpenAIWorkflow(payload);
+      const result = await processSourceDirectly(payload);
       if (result.success) {
         sourceResults[index].status = "completed";
-        sourceResults[index].agentRunId = result.agentRunId;
+        sourceResults[index].articlesSummarized = result.articlesSummarized;
         await storage.updateSourceRun(sourceRun.id, {
           status: "completed",
+          articlesFound: result.articlesFound,
+          articlesFetched: result.articlesFetched,
+          articlesSummarized: result.articlesSummarized,
           finishedAt: /* @__PURE__ */ new Date()
         });
       } else {
@@ -2472,6 +2941,9 @@ async function processJob(job, workerId) {
         sourceResults[index].error = result.error;
         await storage.updateSourceRun(sourceRun.id, {
           status: "failed",
+          articlesFound: result.articlesFound,
+          articlesFetched: result.articlesFetched,
+          articlesSummarized: result.articlesSummarized,
           errorMessage: result.error,
           finishedAt: /* @__PURE__ */ new Date()
         });
@@ -2481,21 +2953,35 @@ async function processJob(job, workerId) {
     await Promise.all(sourceRunPromises);
     const completedCount = sourceResults.filter((r) => r.status === "completed").length;
     const failedCount = sourceResults.filter((r) => r.status === "failed").length;
-    console.log(`[WORKER ${workerId}] Job ${job.id} finished: ${completedCount}/5 sources completed, ${failedCount}/5 failed`);
+    console.log(`[WORKER ${workerId}] Job ${job.id} finished: ${completedCount}/${WORKER_CONFIG.MAX_SOURCES_PER_JOB} sources completed, ${failedCount}/${WORKER_CONFIG.MAX_SOURCES_PER_JOB} failed`);
     if (completedCount >= WORKER_CONFIG.MIN_SOURCES_FOR_SUCCESS) {
       const status = failedCount > 0 ? "completed_with_errors" : "completed";
       await storage.completeJob(job.id, {
         status,
         sourceResults,
-        reportId: report.id,
-        runId: reportRun.id
+        reportId: report.id
       });
-      await storage.updateReportRunStatus(reportRun.id, status === "completed" ? "complete" : "complete");
       await storage.updateReportStatus(report.id, status === "completed" ? "complete" : "complete");
+      console.log(`[WORKER ${workerId}] Source scrolling ${status} (${completedCount}/${WORKER_CONFIG.MAX_SOURCES_PER_JOB}) - enqueueing insight job for report ${report.id} after 45s delay`);
+      await new Promise((resolve) => setTimeout(resolve, 45e3));
+      try {
+        const insightJob = await storage.enqueueJob(
+          job.userId,
+          "insight",
+          job.triggerType,
+          /* @__PURE__ */ new Date(),
+          report.id,
+          job.id
+        );
+        if (insightJob) {
+          console.log(`[WORKER ${workerId}] Enqueued insight job ${insightJob.id} for report ${report.id}`);
+        }
+      } catch (insightError) {
+        console.error(`[WORKER ${workerId}] Failed to enqueue insight job:`, insightError);
+      }
     } else {
       const errors = sourceResults.filter((r) => r.error).map((r) => `${r.sourceName}: ${r.error}`).join("; ");
-      await storage.failJob(job.id, `Only ${completedCount}/5 sources completed. Errors: ${errors}`, sourceResults);
-      await storage.updateReportRunStatus(reportRun.id, "failed");
+      await storage.failJob(job.id, `Only ${completedCount}/${WORKER_CONFIG.MAX_SOURCES_PER_JOB} sources completed. Errors: ${errors}`, sourceResults);
       await storage.updateReportStatus(report.id, "failed", errors);
     }
   } finally {
@@ -2506,16 +2992,24 @@ var isRunning = false;
 var workerInterval = null;
 async function workerTick(workerId) {
   try {
+    console.log(`[WORKER ${workerId}] Polling for jobs...`);
     const stuckCount = await storage.cleanupStuckJobs(WORKER_CONFIG.STUCK_JOB_THRESHOLD_MINUTES);
     if (stuckCount > 0) {
       console.log(`[WORKER ${workerId}] Cleaned up ${stuckCount} stuck jobs`);
     }
-    const jobs = await storage.claimJobs(workerId, WORKER_CONFIG.JOBS_PER_TICK);
-    if (jobs.length === 0) {
+    let jobs2 = [];
+    try {
+      jobs2 = await storage.claimJobs(workerId, "source_scrolling", WORKER_CONFIG.JOBS_PER_TICK);
+      console.log(`[WORKER ${workerId}] claimJobs returned ${jobs2.length} jobs`);
+    } catch (claimError) {
+      console.error(`[WORKER ${workerId}] claimJobs error:`, claimError);
       return;
     }
-    console.log(`[WORKER ${workerId}] Claimed ${jobs.length} jobs`);
-    for (const job of jobs) {
+    if (jobs2.length === 0) {
+      return;
+    }
+    console.log(`[WORKER ${workerId}] Claimed ${jobs2.length} jobs`);
+    for (const job of jobs2) {
       try {
         await processJob(job, workerId);
       } catch (error) {
@@ -2544,7 +3038,7 @@ async function enqueueWeeklyJobs() {
   const userIds = await storage.getActiveUsersForWeeklyJobs();
   let enqueuedCount = 0;
   for (const userId of userIds) {
-    const job = await storage.enqueueJob(userId, "weekly");
+    const job = await storage.enqueueJob(userId, "source_scrolling", "weekly");
     if (job) {
       enqueuedCount++;
     }
@@ -2556,11 +3050,11 @@ async function enqueueWeeklyJobs() {
 // server/routes.ts
 async function enqueueJobAsync(userId, triggerType) {
   try {
-    const job = await storage.enqueueJob(userId, triggerType);
+    const job = await storage.enqueueJob(userId, "source_scrolling", triggerType);
     if (job) {
       console.log(`[JOB QUEUE] Enqueued ${triggerType} job ${job.id} for user ${userId}`);
     } else {
-      console.log(`[JOB QUEUE] Skipped duplicate ${triggerType} job for user ${userId}`);
+      console.log(`[JOB QUEUE] Skipped ${triggerType} job for user ${userId} (daily limit reached or duplicate)`);
     }
   } catch (error) {
     console.error(`[JOB QUEUE] Failed to enqueue ${triggerType} job for user ${userId}:`, error);
@@ -2764,7 +3258,7 @@ async function registerRoutes(app2) {
       const reports2 = await storage.getReportsByUser(userId);
       const reportsWithOutputs = await Promise.all(
         reports2.map(async (report) => {
-          const output = await storage.getReportOutputByReport(report.id);
+          const output = await storage.getReportOutput(report.id);
           const articleSummaryCount = await storage.getArticleSummaryCountByReport(report.id);
           const hasOutputs = !!output?.executiveSummary || (output?.keyTakeaways?.length ?? 0) > 0;
           const hasSummariesOnly = !hasOutputs && articleSummaryCount > 0;
@@ -2790,6 +3284,24 @@ async function registerRoutes(app2) {
       res.status(500).json({ message: "Failed to fetch reports" });
     }
   });
+  app2.get("/api/onboarding/article-count", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      const reports2 = await storage.getReportsByUser(userId);
+      if (reports2.length === 0) {
+        return res.json({ count: 0, reportId: null });
+      }
+      const latestReport = reports2[0];
+      const count = await storage.getArticleSummaryCountByReport(latestReport.id);
+      res.json({ count, reportId: latestReport.id });
+    } catch (error) {
+      console.error("Error fetching article count:", error);
+      res.status(500).json({ message: "Failed to fetch article count" });
+    }
+  });
   app2.get("/api/report/:id", isAuthenticated, async (req, res) => {
     try {
       const userId = getCurrentUserId(req);
@@ -2810,10 +3322,10 @@ async function registerRoutes(app2) {
       res.status(500).json({ message: "Failed to fetch report" });
     }
   });
-  app2.get("/api/report-output/:reportRunId", async (req, res) => {
+  app2.get("/api/report-output/:reportId", async (req, res) => {
     try {
-      const reportRunId = parseInt(req.params.reportRunId);
-      const output = await storage.getReportOutput(reportRunId);
+      const reportId = parseInt(req.params.reportId);
+      const output = await storage.getReportOutput(reportId);
       if (!output) {
         return res.status(404).json({ message: "Report output not found" });
       }
@@ -2829,7 +3341,7 @@ async function registerRoutes(app2) {
       if (!userId) {
         return res.status(401).json({ message: "Not authenticated" });
       }
-      const reportId = parseInt(req.params.reportId);
+      const reportId = parseInt(String(req.params.reportId));
       const topicFilter = req.query.topic;
       const report = await storage.getReport(reportId);
       if (!report) {
@@ -2838,27 +3350,23 @@ async function registerRoutes(app2) {
       if (report.userId !== userId) {
         return res.status(403).json({ message: "Access denied" });
       }
-      const summaries = await storage.getArticleSummariesByReport(reportId, topicFilter);
-      const reportRuns2 = await storage.getReportRunsByReport(reportId);
-      const latestRun = reportRuns2[0];
-      let sourceProgress = { completed: 0, total: 0, sources: [] };
-      if (latestRun) {
-        const sourceRuns2 = await storage.getSourceRunsByReportRun(latestRun.id);
-        const completedSources = sourceRuns2.filter((sr) => sr.status === "ok" || sr.status === "failed");
-        sourceProgress = {
-          completed: completedSources.length,
-          total: sourceRuns2.length,
-          sources: await Promise.all(sourceRuns2.map(async (sr) => {
-            const source = await storage.getSource(sr.sourceId);
-            const srSummaries = await storage.getArticleSummariesBySourceRun(sr.id);
-            return {
-              name: source?.name || "Unknown",
-              status: sr.status || "queued",
-              articleCount: srSummaries.length
-            };
-          }))
-        };
-      }
+      const topicFilterStr = typeof topicFilter === "string" ? topicFilter : void 0;
+      const summaries = await storage.getArticleSummariesByReport(reportId, topicFilterStr);
+      const sourceRuns2 = await storage.getSourceRunsByReport(reportId);
+      const completedSources = sourceRuns2.filter((sr) => sr.status === "ok" || sr.status === "completed" || sr.status === "failed");
+      const sourceProgress = {
+        completed: completedSources.length,
+        total: sourceRuns2.length,
+        sources: await Promise.all(sourceRuns2.map(async (sr) => {
+          const source = await storage.getSource(sr.sourceId);
+          const srSummaries = await storage.getArticleSummariesBySourceRun(sr.id);
+          return {
+            name: source?.name || "Unknown",
+            status: sr.status || "queued",
+            articleCount: srSummaries.length
+          };
+        }))
+      };
       res.json({
         summaries,
         progress: sourceProgress,
@@ -2890,10 +3398,10 @@ async function registerRoutes(app2) {
       res.status(500).json({ message: "Failed to fetch topics" });
     }
   });
-  app2.get("/api/summaries/:reportRunId", async (req, res) => {
+  app2.get("/api/summaries/:reportId", async (req, res) => {
     try {
-      const reportRunId = parseInt(req.params.reportRunId);
-      const summaries = await storage.getArticleSummariesByReportRun(reportRunId);
+      const reportId = parseInt(req.params.reportId);
+      const summaries = await storage.getArticleSummariesByReport(reportId);
       res.json(summaries);
     } catch (error) {
       console.error("Error fetching summaries:", error);
@@ -2914,7 +3422,7 @@ async function registerRoutes(app2) {
       if (report.userId !== userId) {
         return res.status(403).json({ message: "Access denied" });
       }
-      const output = await storage.getReportOutputByReport(reportId);
+      const output = await storage.getReportOutput(reportId);
       if (!output) {
         return res.status(404).json({ message: "No insights available for this report" });
       }
@@ -2922,6 +3430,41 @@ async function registerRoutes(app2) {
     } catch (error) {
       console.error("Error fetching report insights:", error);
       res.status(500).json({ message: "Failed to fetch report insights" });
+    }
+  });
+  app2.get("/api/reports/:reportId/insight-status", isAuthenticated, async (req, res) => {
+    try {
+      const userId = getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+      const reportId = parseInt(req.params.reportId);
+      const report = await storage.getReport(reportId);
+      if (!report) {
+        return res.status(404).json({ message: "Report not found" });
+      }
+      if (report.userId !== userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      const insightJob = await storage.getLatestJobForReport(reportId, "insight");
+      if (!insightJob) {
+        return res.json({
+          status: "not_started",
+          message: "Insight generation has not started yet"
+        });
+      }
+      const output = insightJob.status === "completed" ? await storage.getReportOutput(reportId) : null;
+      res.json({
+        status: insightJob.status,
+        jobId: insightJob.id,
+        startedAt: insightJob.startedAt,
+        finishedAt: insightJob.finishedAt,
+        error: insightJob.lastError,
+        hasOutput: !!output
+      });
+    } catch (error) {
+      console.error("Error fetching insight status:", error);
+      res.status(500).json({ message: "Failed to fetch insight status" });
     }
   });
   app2.post("/api/auth/register", async (req, res) => {
@@ -3056,21 +3599,34 @@ async function registerRoutes(app2) {
     }
   });
   app2.delete("/api/account", isAuthenticated, async (req, res) => {
+    const requestId = crypto2.randomBytes(4).toString("hex");
     try {
       const userId = getCurrentUserId(req);
+      console.log(`[DELETE-ACCOUNT ${requestId}] Delete request received`, {
+        timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+        userId,
+        ip: req.ip || req.headers["x-forwarded-for"] || "unknown",
+        userAgent: req.headers["user-agent"]?.substring(0, 100) || "none"
+      });
       if (!userId) {
+        console.log(`[DELETE-ACCOUNT ${requestId}] No userId found - not authenticated`);
         return res.status(401).json({ message: "Not authenticated" });
       }
+      console.log(`[DELETE-ACCOUNT ${requestId}] Starting account deletion for userId: ${userId}`);
       await storage.deleteUserAccount(userId);
+      console.log(`[DELETE-ACCOUNT ${requestId}] Account data deleted successfully`);
       req.session.destroy((err) => {
         if (err) {
-          console.error("Error destroying session after account deletion:", err);
+          console.error(`[DELETE-ACCOUNT ${requestId}] Error destroying session:`, err);
+        } else {
+          console.log(`[DELETE-ACCOUNT ${requestId}] Session destroyed`);
         }
         res.clearCookie("connect.sid");
+        console.log(`[DELETE-ACCOUNT ${requestId}] Cookie cleared, sending response`);
         res.json({ message: "Account deleted successfully" });
       });
     } catch (error) {
-      console.error("Error deleting account:", error);
+      console.error(`[DELETE-ACCOUNT ${requestId}] Error deleting account:`, error);
       res.status(500).json({ message: "Failed to delete account" });
     }
   });
@@ -3105,32 +3661,102 @@ async function registerRoutes(app2) {
       res.status(500).json({ message: "Failed to process request" });
     }
   });
+  app2.get("/api/auth/validate-reset-token", async (req, res) => {
+    try {
+      const token = req.query.token;
+      const requestId = crypto2.randomBytes(4).toString("hex");
+      console.log(`[RESET-VALIDATE ${requestId}] Token validation request`, {
+        timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+        hasToken: !!token,
+        tokenPrefix: token ? token.substring(0, 8) + "..." : "none",
+        ip: req.ip || req.headers["x-forwarded-for"] || "unknown",
+        userAgent: req.headers["user-agent"]?.substring(0, 100) || "none"
+      });
+      if (!token) {
+        console.log(`[RESET-VALIDATE ${requestId}] No token provided`);
+        return res.status(400).json({ valid: false, reason: "no_token" });
+      }
+      const tokenHash = crypto2.createHash("sha256").update(token).digest("hex");
+      const resetToken = await storage.getPasswordResetTokenByHash(tokenHash);
+      if (!resetToken) {
+        console.log(`[RESET-VALIDATE ${requestId}] Token not found in database`);
+        return res.status(400).json({ valid: false, reason: "invalid" });
+      }
+      console.log(`[RESET-VALIDATE ${requestId}] Token found`, {
+        tokenId: resetToken.id,
+        userId: resetToken.userId,
+        createdAt: resetToken.createdAt?.toISOString(),
+        expiresAt: resetToken.expiresAt?.toISOString(),
+        usedAt: resetToken.usedAt?.toISOString() || "never"
+      });
+      if (resetToken.usedAt) {
+        console.log(`[RESET-VALIDATE ${requestId}] Token already used at ${resetToken.usedAt.toISOString()}`);
+        return res.status(400).json({ valid: false, reason: "used" });
+      }
+      if (/* @__PURE__ */ new Date() > resetToken.expiresAt) {
+        console.log(`[RESET-VALIDATE ${requestId}] Token expired at ${resetToken.expiresAt.toISOString()}`);
+        return res.status(400).json({ valid: false, reason: "expired" });
+      }
+      console.log(`[RESET-VALIDATE ${requestId}] Token is valid`);
+      res.json({ valid: true });
+    } catch (error) {
+      console.error("[RESET-VALIDATE] Error:", error);
+      res.status(500).json({ valid: false, reason: "error" });
+    }
+  });
   app2.post("/api/auth/reset-password", async (req, res) => {
+    const requestId = crypto2.randomBytes(4).toString("hex");
     try {
       const { token, newPassword } = req.body;
+      console.log(`[RESET-PASSWORD ${requestId}] Password reset attempt`, {
+        timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+        hasToken: !!token,
+        tokenPrefix: token ? token.substring(0, 8) + "..." : "none",
+        hasPassword: !!newPassword,
+        passwordLength: newPassword?.length || 0,
+        ip: req.ip || req.headers["x-forwarded-for"] || "unknown",
+        userAgent: req.headers["user-agent"]?.substring(0, 100) || "none",
+        origin: req.headers["origin"] || "none",
+        referer: req.headers["referer"] || "none"
+      });
       if (!token || !newPassword) {
+        console.log(`[RESET-PASSWORD ${requestId}] Missing required fields`);
         return res.status(400).json({ message: "Token and new password are required" });
       }
       if (newPassword.length < 6) {
+        console.log(`[RESET-PASSWORD ${requestId}] Password too short`);
         return res.status(400).json({ message: "Password must be at least 6 characters" });
       }
       const tokenHash = crypto2.createHash("sha256").update(token).digest("hex");
       const resetToken = await storage.getPasswordResetTokenByHash(tokenHash);
       if (!resetToken) {
+        console.log(`[RESET-PASSWORD ${requestId}] Token not found in database`);
         return res.status(400).json({ message: "Invalid or expired reset link" });
       }
+      console.log(`[RESET-PASSWORD ${requestId}] Token found`, {
+        tokenId: resetToken.id,
+        userId: resetToken.userId,
+        createdAt: resetToken.createdAt?.toISOString(),
+        expiresAt: resetToken.expiresAt?.toISOString(),
+        usedAt: resetToken.usedAt?.toISOString() || "never"
+      });
       if (resetToken.usedAt) {
+        console.log(`[RESET-PASSWORD ${requestId}] TOKEN ALREADY USED - usedAt: ${resetToken.usedAt.toISOString()}`);
         return res.status(400).json({ message: "This reset link has already been used" });
       }
       if (/* @__PURE__ */ new Date() > resetToken.expiresAt) {
+        console.log(`[RESET-PASSWORD ${requestId}] Token expired at ${resetToken.expiresAt.toISOString()}`);
         return res.status(400).json({ message: "This reset link has expired" });
       }
+      console.log(`[RESET-PASSWORD ${requestId}] Token valid, updating password...`);
       const newPasswordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
       await storage.updateUserPassword(resetToken.userId, newPasswordHash);
+      console.log(`[RESET-PASSWORD ${requestId}] Password updated, marking token as used...`);
       await storage.markPasswordResetTokenUsed(resetToken.id);
+      console.log(`[RESET-PASSWORD ${requestId}] SUCCESS - Password reset complete`);
       res.json({ message: "Password has been reset successfully" });
     } catch (error) {
-      console.error("Error resetting password:", error);
+      console.error(`[RESET-PASSWORD ${requestId}] Error:`, error);
       res.status(500).json({ message: "Failed to reset password" });
     }
   });
@@ -3223,6 +3849,22 @@ async function registerRoutes(app2) {
       res.status(500).json({ message: "Failed to schedule weekly jobs" });
     }
   });
+  app2.get("/api/jobs/daily-runs-count", isAuthenticated, async (req, res) => {
+    try {
+      const userId = req.user.id;
+      const count = await storage.getDailyJobCount(userId, "preferences_update");
+      const maxDaily = 3;
+      res.json({
+        count,
+        maxDaily,
+        remaining: Math.max(0, maxDaily - count),
+        canRun: count < maxDaily
+      });
+    } catch (error) {
+      console.error("Error getting daily runs count:", error);
+      res.status(500).json({ message: "Failed to get daily runs count" });
+    }
+  });
   app2.post("/api/reports", isAuthenticated, async (req, res) => {
     try {
       const userId = req.user.id;
@@ -3244,24 +3886,19 @@ async function registerRoutes(app2) {
         preferences: profile.preferences || {},
         status: "running"
       });
-      const reportRun = await storage.createReportRun({
-        reportId: report.id,
-        status: "running"
-      });
-      const sourcesToUse = industrySources.slice(0, 5);
+      const sourcesToUse = industrySources.slice(0, 7);
       for (const source of sourcesToUse) {
         await storage.createSourceRun({
-          reportRunId: reportRun.id,
+          reportId: report.id,
           sourceId: source.id,
           status: "queued"
         });
       }
       res.json({
         report_id: report.id,
-        run_id: reportRun.id,
         status: "running"
       });
-      runReportOrchestration(report.id, reportRun.id).catch((err) => {
+      runReportOrchestration(report.id).catch((err) => {
         console.error("Background orchestration failed:", err);
       });
     } catch (error) {
@@ -3304,7 +3941,7 @@ async function registerRoutes(app2) {
       if (report.status !== "complete") {
         return res.json({ status: report.status });
       }
-      const output = await storage.getReportOutputByReport(reportId);
+      const output = await storage.getReportOutput(reportId);
       if (!output) {
         return res.json({ status: "running" });
       }
@@ -3373,8 +4010,333 @@ function serveStatic(app2) {
   });
 }
 
+// server/insight-worker.ts
+import crypto3 from "crypto";
+var DEFAULT_OPENAI_API_URL = "https://api.openai.com/v1/responses";
+function getOpenAIApiUrl() {
+  return process.env.OPENAI_API_URL || DEFAULT_OPENAI_API_URL;
+}
+function getMCPServerUrl() {
+  const isProduction2 = process.env.NODE_ENV === "production";
+  const domain = isProduction2 ? process.env.REPLIT_DOMAINS : process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DOMAINS;
+  return domain ? `https://${domain}/api/sse` : "http://localhost:5000/api/sse";
+}
+function generateUUID2() {
+  return crypto3.randomUUID();
+}
+var INSIGHT_WORKER_CONFIG = {
+  POLL_INTERVAL_MS: 1e4,
+  JOBS_PER_TICK: 1,
+  HEARTBEAT_INTERVAL_MS: 3e4,
+  BACKOFF_BASE_MS: 2e3,
+  BACKOFF_MAX_MS: 3e4,
+  BACKOFF_JITTER_MS: 1e3,
+  MAX_RETRIES: 5
+};
+function calculateBackoffDelay(attempt) {
+  const exponentialDelay = INSIGHT_WORKER_CONFIG.BACKOFF_BASE_MS * Math.pow(2, attempt);
+  const jitter = Math.random() * INSIGHT_WORKER_CONFIG.BACKOFF_JITTER_MS;
+  return Math.min(exponentialDelay + jitter, INSIGHT_WORKER_CONFIG.BACKOFF_MAX_MS);
+}
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+function formatDateUTC2(date) {
+  return date.toISOString().split("T")[0];
+}
+function getTimeWindow2() {
+  const now = /* @__PURE__ */ new Date();
+  const endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const startDate = new Date(endDate);
+  startDate.setUTCDate(startDate.getUTCDate() - 7);
+  return {
+    start_date: formatDateUTC2(startDate),
+    end_date: formatDateUTC2(endDate)
+  };
+}
+function buildInsightAgentPayload(requestId, insightJob, profile) {
+  const timeWindow = getTimeWindow2();
+  return {
+    schema_version: "v1",
+    request_context: {
+      request_id: requestId,
+      reportId: insightJob.reportId,
+      insight_job_id: insightJob.id
+    },
+    profile: {
+      industry: profile.industry || "",
+      industry_definition: profile.industryDefinition || "",
+      subtopics: profile.subtopics || [],
+      role_level: profile.roleLevel || "individual_contributor",
+      exclusions: profile.exclusions || []
+    },
+    constraints: {
+      max_takeaways: 5,
+      max_changes: 4,
+      min_articles_required: 5,
+      max_items_to_consider: 100
+    },
+    time_window: timeWindow
+  };
+}
+function buildInsightAgentInstructions(payload) {
+  return `You are an insight agent for Newsably, a news intelligence platform. Your job is to analyze article summaries and generate actionable insights for product managers.
+
+## MANDATORY: You MUST call BOTH tools
+
+Your task is NOT complete until you have called BOTH of these tools:
+1. fetch_report_article_summaries - to get the articles
+2. upsert_report_output - to save your analysis
+
+If you do not call upsert_report_output, the user will see NO insights and the job will FAIL. You MUST call it even if you only have a few articles.
+
+## Step 1: Fetch Articles
+Call fetch_report_article_summaries with:
+- report_id: ${payload.request_context.reportId}
+
+## Step 2: Analyze and Store (REQUIRED - DO NOT SKIP)
+After receiving the articles, analyze them and IMMEDIATELY call upsert_report_output.
+
+Even if you receive only 1-2 articles, you MUST still call upsert_report_output with whatever insights you can generate.
+
+Context for analysis:
+- Industry: ${payload.profile.industry}
+- Industry Definition: ${payload.profile.industry_definition}
+- Subtopics: ${payload.profile.subtopics.join(", ")}
+- Role Level: ${payload.profile.role_level}
+- Exclusions: ${payload.profile.exclusions.join(", ") || "None"}
+- Time window: ${payload.time_window.start_date} to ${payload.time_window.end_date}
+
+Call upsert_report_output with this EXACT structure:
+{
+  "schema_version": "v1",
+  "request_context": {
+    "reportId": ${payload.request_context.reportId}
+  },
+  "output": {
+    "executiveSummary": "2-3 sentence summary of key developments",
+    "keyTakeaways": ["insight 1", "insight 2", ...up to ${payload.constraints.max_takeaways}],
+    "watchedChanges": [
+      {
+        "whatChanged": ["bullet 1", "bullet 2"],
+        "whyItMatters": ["bullet 1", "bullet 2"],
+        "recommendedActions": ["action 1", "action 2"]
+      }
+    ],
+    "sourcesUsed": ["Source 1", "Source 2", ...]
+  }
+}
+
+CRITICAL REMINDERS:
+- You MUST call upsert_report_output. This is NON-NEGOTIABLE.
+- Even with few articles, generate whatever insights you can.
+- The sourcesUsed array should contain the source_name values from the articles.
+- Focus on insights actionable for someone at the ${payload.profile.role_level} level.`;
+}
+async function callInsightAgent(payload) {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    return { success: false, error: "OPENAI_API_KEY not configured" };
+  }
+  const toolSecret = process.env.TOOL_SECRET;
+  if (!toolSecret) {
+    return { success: false, error: "TOOL_SECRET not configured for MCP authentication" };
+  }
+  const apiUrl = getOpenAIApiUrl();
+  const mcpServerUrl = getMCPServerUrl();
+  const instructions = buildInsightAgentInstructions(payload);
+  console.log(`[INSIGHT_WORKER] Calling Responses API with MCP server: ${mcpServerUrl}`);
+  try {
+    const response = await fetch(apiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: "gpt-4o",
+        input: `Analyze the news articles and generate insights for report ${payload.request_context.reportId}. Follow the instructions carefully.`,
+        instructions,
+        tools: [
+          {
+            type: "mcp",
+            server_label: "newsably",
+            server_url: mcpServerUrl,
+            headers: {
+              "Authorization": `Bearer ${toolSecret}`
+            },
+            require_approval: "never"
+          }
+        ],
+        tool_choice: "auto",
+        parallel_tool_calls: false
+      })
+    });
+    if (!response.ok) {
+      const errorText = await response.text();
+      const isRateLimited = response.status === 429;
+      console.error(`[INSIGHT_WORKER] OpenAI API error: ${response.status} - ${errorText}`);
+      return {
+        success: false,
+        error: `OpenAI API error: ${response.status}`,
+        isRateLimited
+      };
+    }
+    const result = await response.json();
+    console.log(`[INSIGHT_WORKER] Insight agent call successful, response_id: ${result.id || "unknown"}, status: ${result.status || "unknown"}`);
+    const output = result.output || [];
+    console.log(`[INSIGHT_WORKER] Agent completed with ${output.length} output items`);
+    const outputTypes = output.map((item) => item.type);
+    console.log(`[INSIGHT_WORKER] Output types: ${JSON.stringify(outputTypes)}`);
+    const mcpCalls = output.filter((item) => item.type === "mcp_call");
+    let foundUpsertCall = false;
+    if (mcpCalls.length > 0) {
+      const toolNames = mcpCalls.map((call) => call.name || call.tool_name || "unknown");
+      console.log(`[INSIGHT_WORKER] MCP tools called: ${JSON.stringify(toolNames)}`);
+      foundUpsertCall = toolNames.some((name) => name.includes("upsert_report_output"));
+      for (const call of mcpCalls) {
+        const callName = call.name || call.tool_name || "unknown";
+        const callId = call.id || call.call_id || "unknown";
+        console.log(`[INSIGHT_WORKER] MCP call: ${callName} (id: ${callId})`);
+        if (call.arguments) {
+          const argsStr = typeof call.arguments === "string" ? call.arguments : JSON.stringify(call.arguments);
+          console.log(`[INSIGHT_WORKER] MCP call ${callName} arguments: ${argsStr.substring(0, 300)}${argsStr.length > 300 ? "...[truncated]" : ""}`);
+        }
+        const callOutput = output.find(
+          (item) => item.type === "mcp_call_output" && (item.call_id === callId || item.id === callId)
+        );
+        if (callOutput) {
+          const outputContent = callOutput.output || callOutput.content || "no output";
+          const truncatedOutput = typeof outputContent === "string" && outputContent.length > 500 ? outputContent.substring(0, 500) + "...[truncated]" : JSON.stringify(outputContent).substring(0, 500);
+          console.log(`[INSIGHT_WORKER] MCP call ${callName} output: ${truncatedOutput}`);
+        } else {
+          console.log(`[INSIGHT_WORKER] MCP call ${callName} has no matching output in response`);
+        }
+      }
+    } else {
+      console.warn(`[INSIGHT_WORKER] No MCP calls were made by the agent`);
+      for (let i = 0; i < Math.min(output.length, 3); i++) {
+        console.log(`[INSIGHT_WORKER] Output item ${i}: ${JSON.stringify(output[i]).substring(0, 300)}`);
+      }
+    }
+    console.log(`[INSIGHT_WORKER] upsert_report_output called: ${foundUpsertCall}`);
+    const messages = output.filter((item) => item.type === "message");
+    for (const msg of messages) {
+      const content = msg.content || [];
+      for (const c of content) {
+        if (c.type === "output_text" || c.type === "text") {
+          const text2 = c.text || c.output_text || "";
+          console.log(`[INSIGHT_WORKER] Agent message: ${text2.substring(0, 300)}${text2.length > 300 ? "...[truncated]" : ""}`);
+        }
+      }
+    }
+    return { success: true, runId: result.id };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    console.error(`[INSIGHT_WORKER] Error calling insight agent:`, error);
+    return { success: false, error: errorMessage };
+  }
+}
+async function processInsightJob(job, workerId) {
+  console.log(`[INSIGHT_WORKER ${workerId}] Processing insight job ${job.id} for report ${job.reportId}`);
+  const heartbeatInterval = setInterval(async () => {
+    try {
+      await storage.updateJobHeartbeat(job.id);
+    } catch (e) {
+      console.error(`[INSIGHT_WORKER ${workerId}] Heartbeat error for job ${job.id}:`, e);
+    }
+  }, INSIGHT_WORKER_CONFIG.HEARTBEAT_INTERVAL_MS);
+  try {
+    const profile = await storage.getUserProfile(job.userId);
+    if (!profile) {
+      throw new Error(`User profile not found for user ${job.userId}`);
+    }
+    let attempt = 0;
+    let lastError;
+    while (attempt < INSIGHT_WORKER_CONFIG.MAX_RETRIES) {
+      const requestId = generateUUID2();
+      const payload = buildInsightAgentPayload(requestId, job, profile);
+      console.log(`[INSIGHT_WORKER ${workerId}] Calling insight agent (attempt ${attempt + 1}/${INSIGHT_WORKER_CONFIG.MAX_RETRIES}) with request_id: ${requestId}`);
+      const result = await callInsightAgent(payload);
+      if (result.success) {
+        const output = await storage.getReportOutput(job.reportId);
+        if (output) {
+          await storage.completeJob(job.id, { status: "completed", reportId: job.reportId });
+          console.log(`[INSIGHT_WORKER ${workerId}] Insight job ${job.id} completed successfully with output`);
+          return;
+        } else {
+          const errorMsg = "Agent completed but did not store report output";
+          console.error(`[INSIGHT_WORKER ${workerId}] ${errorMsg}`);
+          await storage.failJob(job.id, errorMsg);
+          return;
+        }
+      }
+      if (result.isRateLimited && attempt < INSIGHT_WORKER_CONFIG.MAX_RETRIES - 1) {
+        const backoffMs = calculateBackoffDelay(attempt);
+        console.log(`[INSIGHT_WORKER ${workerId}] Rate limited (429). Backing off ${Math.round(backoffMs / 1e3)}s before retry ${attempt + 2}/${INSIGHT_WORKER_CONFIG.MAX_RETRIES}`);
+        await sleep(backoffMs);
+        attempt++;
+        lastError = result.error;
+        continue;
+      }
+      lastError = result.error;
+      break;
+    }
+    await storage.failJob(job.id, lastError || "Unknown error after retries");
+    console.error(`[INSIGHT_WORKER ${workerId}] Insight job ${job.id} failed after ${attempt + 1} attempts: ${lastError}`);
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    console.error(`[INSIGHT_WORKER ${workerId}] Error processing insight job ${job.id}:`, error);
+    await storage.failJob(job.id, errorMessage);
+  } finally {
+    clearInterval(heartbeatInterval);
+  }
+}
+var isInsightWorkerRunning = false;
+var insightWorkerInterval = null;
+async function insightWorkerTick(workerId) {
+  try {
+    const cleanedUp = await storage.cleanupStuckJobs(5);
+    if (cleanedUp > 0) {
+      console.log(`[INSIGHT_WORKER ${workerId}] Cleaned up ${cleanedUp} stuck jobs`);
+    }
+    const jobs2 = await storage.claimJobs(workerId, "insight", INSIGHT_WORKER_CONFIG.JOBS_PER_TICK);
+    if (jobs2.length === 0) {
+      return;
+    }
+    console.log(`[INSIGHT_WORKER ${workerId}] Claimed ${jobs2.length} insight jobs`);
+    for (const job of jobs2) {
+      try {
+        await processInsightJob(job, workerId);
+      } catch (error) {
+        console.error(`[INSIGHT_WORKER ${workerId}] Error processing insight job ${job.id}:`, error);
+        await storage.failJob(job.id, `Unexpected error: ${error.message}`);
+      }
+    }
+  } catch (error) {
+    console.error(`[INSIGHT_WORKER ${workerId}] Worker tick error:`, error);
+  }
+}
+function startInsightWorker() {
+  if (isInsightWorkerRunning) {
+    console.log("[INSIGHT_WORKER] Worker already running");
+    return;
+  }
+  const workerId = `insight-worker-${process.pid}-${Date.now()}`;
+  console.log(`[INSIGHT_WORKER] Starting insight job worker: ${workerId}`);
+  isInsightWorkerRunning = true;
+  insightWorkerTick(workerId);
+  insightWorkerInterval = setInterval(() => {
+    insightWorkerTick(workerId);
+  }, INSIGHT_WORKER_CONFIG.POLL_INTERVAL_MS);
+}
+
 // server/index.ts
 var app = express2();
+var PgSession = connectPgSimple(session);
+var pgPool = new pg2.Pool({
+  connectionString: process.env.DATABASE_URL
+});
 app.set("trust proxy", 1);
 app.use(cors({
   origin: true,
@@ -3389,6 +4351,11 @@ app.use((req, res, next) => {
 app.use(express2.urlencoded({ extended: false }));
 var isProduction = process.env.NODE_ENV === "production";
 app.use(session({
+  store: new PgSession({
+    pool: pgPool,
+    tableName: "user_sessions",
+    createTableIfMissing: true
+  }),
   secret: process.env.SESSION_SECRET || "newsably-secret-key-change-in-production",
   resave: false,
   saveUninitialized: false,
@@ -3445,5 +4412,6 @@ app.use((req, res, next) => {
   }, () => {
     console.log(`Server running on port ${port}`);
     startWorker();
+    startInsightWorker();
   });
 })();
