@@ -3824,7 +3824,8 @@ async function registerRoutes(app2) {
       });
     } catch (error) {
       console.error("Error completing onboarding:", error);
-      res.status(500).json({ message: "Failed to create account" });
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      res.status(500).json({ message: "Failed to create account", error: errorMessage });
     }
   });
   app2.post("/api/track/feature-interest", isAuthenticated, async (req, res) => {
