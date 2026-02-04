@@ -1,3 +1,8 @@
+// Preload iconv-lite encodings before express loads body-parser
+// This fixes "Cannot find module '../encodings'" in production
+import iconv from "iconv-lite";
+iconv.encodingExists("utf8");
+
 import express, { type Request, Response, NextFunction } from "express";
 import cors from "cors";
 import session from "express-session";

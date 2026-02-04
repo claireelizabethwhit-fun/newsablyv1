@@ -5,6 +5,7 @@ var __export = (target, all) => {
 };
 
 // server/index.ts
+import iconv from "iconv-lite";
 import express2 from "express";
 import cors from "cors";
 import session from "express-session";
@@ -4332,6 +4333,7 @@ function startInsightWorker() {
 }
 
 // server/index.ts
+iconv.encodingExists("utf8");
 var app = express2();
 var PgSession = connectPgSimple(session);
 var pgPool = new pg2.Pool({
