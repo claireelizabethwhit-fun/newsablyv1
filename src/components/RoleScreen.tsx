@@ -11,11 +11,9 @@ interface RoleScreenProps {
 }
 
 const roles = [
-  'Entry Level',
-  'Intermediate',
-  'Senior',
-  'Manager/Lead',
-  'Executive/Director'
+  'Individual Contributor',
+  'Manager/Director',
+  'VP, C-Level'
 ];
 
 export function RoleScreen({
