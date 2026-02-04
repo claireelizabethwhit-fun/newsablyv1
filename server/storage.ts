@@ -1,10 +1,11 @@
 import { 
-  users, userProfiles, sources, sourceIndustryMappings, reports, sourceRuns, 
+  users, userProfiles, sources, sourceIndustryMappings, sourceRegionMappings, reports, sourceRuns, 
   articleSummaries, reportOutputs, featureInterestClicks, passwordResetTokens, jobs, industries,
   type User, type InsertUser, 
   type UserProfile, type InsertUserProfile,
   type Source, type InsertSource,
   type SourceIndustryMapping, type InsertSourceIndustryMapping,
+  type SourceRegionMapping,
   type Report, type InsertReport,
   type SourceRun, type InsertSourceRun,
   type ArticleSummary, type InsertArticleSummary,
@@ -54,6 +55,7 @@ export interface IStorage {
   createSource(source: InsertSource): Promise<Source>;
   getSourcesByIndustry(industry: string): Promise<(Source & { status: string })[]>;
   createSourceIndustryMapping(mapping: InsertSourceIndustryMapping): Promise<SourceIndustryMapping>;
+  getSourcesByRegion(region: string): Promise<Source[]>;
   getIndustryProfile(industryName: string): Promise<Industry | undefined>;
   
   getReportsByUser(userId: number): Promise<Report[]>;
@@ -202,6 +204,22 @@ export class DatabaseStorage implements IStorage {
   async createSourceIndustryMapping(mapping: InsertSourceIndustryMapping): Promise<SourceIndustryMapping> {
     const [created] = await db.insert(sourceIndustryMappings).values(mapping).returning();
     return created;
+  }
+
+  async getSourcesByRegion(region: string): Promise<Source[]> {
+    const mappings = await db
+      .select()
+      .from(sourceRegionMappings)
+      .where(eq(sourceRegionMappings.region, region));
+    
+    const results: Source[] = [];
+    for (const mapping of mappings) {
+      const source = await this.getSource(mapping.sourceId);
+      if (source && source.isActive) {
+        results.push(source);
+      }
+    }
+    return results;
   }
 
   async getIndustryProfile(industryName: string): Promise<Industry | undefined> {

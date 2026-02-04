@@ -21,7 +21,7 @@ const WORKER_CONFIG = {
   STUCK_JOB_THRESHOLD_MINUTES: 5,
   HEARTBEAT_INTERVAL_MS: 30_000,
   MIN_SOURCES_FOR_SUCCESS: 4,
-  MAX_SOURCES_PER_JOB: 7,
+  MAX_SOURCES_PER_JOB: 11,
 };
 
 class Semaphore {
@@ -492,10 +492,31 @@ async function processJob(job: Job, workerId: string): Promise<void> {
     console.log(`[WORKER ${workerId}] No industry profile found for ${profile.industry}, using basic profile`);
   }
 
-  const sources = await storage.getSourcesByIndustry(profile.industry);
-  if (sources.length === 0) {
+  // Get industry sources
+  const industrySources = await storage.getSourcesByIndustry(profile.industry);
+  if (industrySources.length === 0) {
     await storage.failJob(job.id, `No sources found for industry: ${profile.industry}`);
     return;
+  }
+
+  // Get region sources and combine with industry sources (deduplicated)
+  let sources = [...industrySources];
+  if (profile.geography) {
+    const regionSources = await storage.getSourcesByRegion(profile.geography);
+    console.log(`[WORKER ${workerId}] Found ${regionSources.length} regional sources for ${profile.geography}`);
+    
+    // Deduplicate by source ID - use a Map keyed by source.id
+    const sourceMap = new Map<number, typeof sources[0]>();
+    for (const s of industrySources) {
+      sourceMap.set(s.id, s);
+    }
+    for (const s of regionSources) {
+      if (!sourceMap.has(s.id)) {
+        sourceMap.set(s.id, { ...s, status: 'regional' });
+      }
+    }
+    sources = Array.from(sourceMap.values());
+    console.log(`[WORKER ${workerId}] Combined sources: ${industrySources.length} industry + ${regionSources.length} regional = ${sources.length} unique`);
   }
 
   const timeWindow = getTimeWindow();

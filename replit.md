@@ -90,8 +90,12 @@ The app uses a unified background job queue (`jobs` table) to trigger both sourc
 - Source scrolling worker (`job-worker.ts`): Polls for `agent_type='source_scrolling'` jobs every 10 seconds
 - Insight worker (`insight-worker.ts`): Polls for `agent_type='insight'` jobs every 10 seconds
 - Semaphore limits concurrent OpenAI API calls to 10 globally
-- Success criteria: ≥4/7 sources must complete for job to succeed
-- Status: `completed` (7/7), `completed_with_errors` (4-6/7), `failed` (<4/7)
+- **Source Selection**: Combines industry sources (7) + region sources (up to 4) = up to 11 sources per run
+  - Industry sources: 3 anchors + 4 specialty from `source_industry_mappings`
+  - Region sources: From `source_region_mappings` based on user's geography
+  - Deduplication: Sources appearing in both mappings (e.g., Sifted for Fintech + Europe) are processed once
+- Success criteria: ≥4 sources must complete for job to succeed
+- Status: `completed` (all sources), `completed_with_errors` (4+ but not all), `failed` (<4)
 
 **Agent Payload Schema (sent to OpenAI workflow):**
 ```json
