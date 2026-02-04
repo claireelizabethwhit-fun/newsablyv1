@@ -33,8 +33,6 @@ const industries = [
   'Climate Tech',
   'Supply Chain',
   'Infrastructure',
-  'Social & Wellbeing',
-  'Sports & Wearables',
   'Ecommerce',
   'LegalTech',
   'Other'
