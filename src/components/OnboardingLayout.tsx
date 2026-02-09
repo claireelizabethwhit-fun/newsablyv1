@@ -17,25 +17,24 @@ export function OnboardingLayout({
   const progressValue = (currentStep / totalSteps) * 100;
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex flex-col relative overflow-hidden">
-      {/* Decorative gradient blobs */}
-      <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-[#2DD4BF]/10 to-transparent rounded-full blur-3xl" />
-      <div className="absolute bottom-0 left-0 w-64 h-64 bg-gradient-to-tr from-[#FF6B6B]/10 to-transparent rounded-full blur-3xl" />
+    <div className="h-[100dvh] bg-[#F8F9FA] flex flex-col relative">
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-[#2DD4BF]/10 to-transparent rounded-full blur-3xl" />
+        <div className="absolute bottom-0 left-0 w-64 h-64 bg-gradient-to-tr from-[#FF6B6B]/10 to-transparent rounded-full blur-3xl" />
+      </div>
       
-      {/* Content */}
-      <div className="flex-1 flex flex-col px-4 lg:px-5 pb-6 relative z-10">
+      <div className="flex-1 flex flex-col px-4 lg:px-5 pb-2 relative z-10 min-h-0 overflow-y-auto">
         {children}
       </div>
 
-      {/* Bottom Progress Bar */}
       {showProgress && (
-        <div className="px-4 lg:px-5 pb-4 relative z-10">
+        <div className="px-4 lg:px-5 pb-3 sm:pb-4 relative z-10 shrink-0">
           <div className="max-w-md mx-auto">
             <Progress 
               value={progressValue} 
               className="h-1.5 bg-[#E2E8F0]"
             />
-            <div className="flex justify-between items-center mt-2 text-sm text-[#64748B]">
+            <div className="flex justify-between items-center mt-1.5 text-xs sm:text-sm text-[#64748B]">
               <span>Step {currentStep} of {totalSteps}</span>
               <span>{Math.round(progressValue)}%</span>
             </div>
