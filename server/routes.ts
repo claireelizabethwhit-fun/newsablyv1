@@ -2,6 +2,8 @@ import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import { storage, type JobTriggerType } from "./storage";
 import { isAuthenticated, getCurrentUserId, toolAuth } from "./auth";
 import toolsRouter from "./tools-router";
@@ -9,6 +11,7 @@ import { runReportOrchestration } from "./orchestration";
 import { sendPasswordResetEmail } from "./email";
 import { createMcpServer, SSEServerTransport } from "./mcp-server";
 import { startWorker, enqueueWeeklyJobs } from "./job-worker";
+import { pool } from "./db";
 
 // Helper to enqueue source_scrolling job without blocking the request
 async function enqueueJobAsync(userId: number, triggerType: JobTriggerType): Promise<void> {
@@ -1194,6 +1197,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error getting report:", error);
       res.status(500).json({ error: "Failed to get report" });
+    }
+  });
+
+  // ============ One-time Production Data Seed ============
+  app.post("/api/seed-production-data", async (req, res) => {
+    const toolSecret = process.env.TOOL_SECRET;
+    const authHeader = req.headers.authorization;
+    if (!toolSecret || !authHeader || authHeader !== `Bearer ${toolSecret}`) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    try {
+      const sqlPath = path.join(process.cwd(), "server", "seed-production.sql");
+      const sqlContent = fs.readFileSync(sqlPath, "utf-8");
+
+      const statements = sqlContent
+        .split(";")
+        .map(s => s.replace(/--.*$/gm, "").trim())
+        .filter(s => s.length > 0);
+
+      const client = await pool.connect();
+      const results: string[] = [];
+      try {
+        await client.query("BEGIN");
+        for (const stmt of statements) {
+          const result = await client.query(stmt);
+          results.push(`OK: ${stmt.substring(0, 80)}... (rows: ${result.rowCount})`);
+        }
+        await client.query("COMMIT");
+        res.json({ success: true, statementsRun: results.length, results });
+      } catch (err: any) {
+        await client.query("ROLLBACK");
+        results.push(`FAILED: ${err.message}`);
+        console.error("[SEED] Transaction rolled back:", err.message);
+        res.status(500).json({ success: false, error: err.message, completedBefore: results.length - 1, results });
+      } finally {
+        client.release();
+      }
+    } catch (error: any) {
+      console.error("[SEED] Error:", error);
+      res.status(500).json({ error: error.message });
     }
   });
 
