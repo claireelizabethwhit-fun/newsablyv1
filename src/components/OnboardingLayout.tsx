@@ -19,7 +19,7 @@ export function OnboardingLayout({
   return (
     <div
       style={{
-        height: '100dvh',
+        minHeight: '100dvh',
         background: '#F8F9FA',
         display: 'flex',
         flexDirection: 'column',
@@ -37,11 +37,8 @@ export function OnboardingLayout({
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          paddingBottom: '0.5rem',
           position: 'relative',
           zIndex: 10,
-          minHeight: 0,
-          overflowY: 'auto',
         }}
       >
         <div
@@ -65,6 +62,7 @@ export function OnboardingLayout({
             paddingLeft: '1rem',
             paddingRight: '1rem',
             paddingBottom: '0.75rem',
+            paddingTop: '0.5rem',
             position: 'relative',
             zIndex: 10,
             flexShrink: 0,

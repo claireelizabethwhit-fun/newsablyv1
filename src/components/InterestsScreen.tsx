@@ -34,8 +34,8 @@ export function InterestsScreen({
 
   return (
     <OnboardingLayout currentStep={2} totalSteps={6}>
-      <div className="flex-1 flex flex-col justify-between pt-12 max-w-md mx-auto w-full animate-fadeIn min-h-0">
-        <div className="space-y-8 min-h-0">
+      <div className="flex-1 flex flex-col pt-12 max-w-md mx-auto w-full animate-fadeIn">
+        <div className="space-y-8">
           <div className="w-16 h-16 bg-gradient-to-br from-[#2DD4BF] to-[#14B8A6] rounded-3xl flex items-center justify-center shadow-lg shadow-[#2DD4BF]/30 shrink-0">
             <Sparkles className="w-8 h-8 text-white" />
           </div>
@@ -55,7 +55,7 @@ export function InterestsScreen({
           />
         </div>
 
-        <div className="pt-8 pb-4 space-y-3 shrink-0">
+        <div style={{ marginTop: 'auto', paddingTop: '2rem', paddingBottom: '1rem' }} className="space-y-3">
           <Button
             onClick={onNext}
             disabled={!canProceed}

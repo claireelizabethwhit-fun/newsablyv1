@@ -223,7 +223,7 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
 
   return (
     <OnboardingLayout currentStep={5} totalSteps={5}>
-      <div className="flex-1 flex flex-col justify-between pt-12 max-w-md mx-auto w-full animate-fadeIn">
+      <div className="flex-1 flex flex-col pt-12 max-w-md mx-auto w-full animate-fadeIn">
         <div className="space-y-8">
           <div className="w-16 h-16 bg-gradient-to-br from-[#2DD4BF] to-[#14B8A6] rounded-3xl flex items-center justify-center shadow-lg shadow-[#2DD4BF]/30">
             <CheckCircle2 className="w-8 h-8 text-white" />
@@ -308,7 +308,7 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
           )}
         </div>
 
-        <div className="pt-8 pb-4 space-y-3">
+        <div style={{ marginTop: 'auto', paddingTop: '2rem', paddingBottom: '1rem' }} className="space-y-3">
           <Button
             onClick={handleConfirmUpdate}
             disabled={isSubmitting}
