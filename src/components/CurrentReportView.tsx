@@ -123,6 +123,20 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
     onViewInsights?.(reportId, topic);
   };
 
+  const getNextMonday = (): string => {
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    const daysUntilMonday = dayOfWeek === 0 ? 1 : (8 - dayOfWeek);
+    const nextMonday = new Date(now);
+    nextMonday.setDate(now.getDate() + daysUntilMonday);
+    return nextMonday.toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  };
+
   return (
     <div className="px-4 lg:px-5 pt-6 pb-8">
       {/* Report Header */}
@@ -143,6 +157,9 @@ export function CurrentReportView({ onViewInsights, reportId = 3 }: CurrentRepor
             Export
           </Button>
         </div>
+        <p className="text-[#64748B] text-sm" style={{ marginTop: '8px' }}>
+          Your next report will be available on {getNextMonday()}
+        </p>
       </div>
 
       {/* Export Coming Soon Dialog */}
