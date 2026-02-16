@@ -17,26 +17,59 @@ export function OnboardingLayout({
   const progressValue = (currentStep / totalSteps) * 100;
 
   return (
-    <div className="h-[100dvh] bg-[#F8F9FA] flex flex-col relative">
+    <div
+      style={{
+        height: '100dvh',
+        background: '#F8F9FA',
+        display: 'flex',
+        flexDirection: 'column',
+        position: 'relative',
+      }}
+    >
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-[#2DD4BF]/10 to-transparent rounded-full blur-3xl" />
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-gradient-to-tr from-[#FF6B6B]/10 to-transparent rounded-full blur-3xl" />
       </div>
       
       <div
-        className="flex-1 flex flex-col pb-2 relative z-10 min-h-0 overflow-y-auto"
-        style={{ alignItems: 'center' }}
+        style={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          paddingBottom: '0.5rem',
+          position: 'relative',
+          zIndex: 10,
+          minHeight: 0,
+          overflowY: 'auto',
+        }}
       >
         <div
-          className="flex-1 flex flex-col"
-          style={{ width: '100%', maxWidth: '28rem', paddingLeft: '1rem', paddingRight: '1rem' }}
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            width: '100%',
+            maxWidth: '28rem',
+            paddingLeft: '1rem',
+            paddingRight: '1rem',
+          }}
         >
           {children}
         </div>
       </div>
 
       {showProgress && (
-        <div className="px-4 lg:px-5 pb-3 sm:pb-4 relative z-10 shrink-0">
+        <div
+          style={{
+            paddingLeft: '1rem',
+            paddingRight: '1rem',
+            paddingBottom: '0.75rem',
+            position: 'relative',
+            zIndex: 10,
+            flexShrink: 0,
+          }}
+        >
           <div style={{ maxWidth: '28rem', marginLeft: 'auto', marginRight: 'auto', width: '100%' }}>
             <Progress 
               value={progressValue} 
