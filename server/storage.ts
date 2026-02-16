@@ -18,12 +18,13 @@ import {
 import { db } from "./db";
 import { eq, desc, and, inArray, lt, gte, isNull, or, sql, asc } from "drizzle-orm";
 
-export type JobTriggerType = 'onboarding' | 'preferences_update' | 'weekly';
-export type AgentType = 'source_scrolling' | 'insight';
+export type JobTriggerType = 'onboarding' | 'preferences_update' | 'weekly' | 'daily';
+export type AgentType = 'source_scrolling' | 'insight' | 'daily_insight' | 'weekly_insight';
 
 const TRIGGER_PRIORITY: Record<JobTriggerType, number> = {
   onboarding: 1,
   preferences_update: 2,
+  daily: 3,
   weekly: 3,
 };
 
@@ -58,7 +59,7 @@ export interface IStorage {
   getSourcesByRegion(region: string): Promise<Source[]>;
   getIndustryProfile(industryName: string): Promise<Industry | undefined>;
   
-  getReportsByUser(userId: number): Promise<Report[]>;
+  getReportsByUser(userId: number, reportType?: string): Promise<Report[]>;
   getReport(id: number): Promise<Report | undefined>;
   createReport(report: InsertReport): Promise<Report>;
   updateReportStatus(id: number, status: string, errorMessage?: string): Promise<void>;
@@ -93,6 +94,7 @@ export interface IStorage {
     limit: number;
   }): Promise<ArticleSummary[]>;
   getArticleSummariesForInsightAgent(reportId: number, maxItems: number): Promise<ArticleSummary[]>;
+  getArticleSummariesForUserTimeWindow(userId: number, startDate: Date, endDate: Date, maxItems: number): Promise<ArticleSummary[]>;
   
   getReportOutput(reportId: number): Promise<ReportOutput | undefined>;
   createReportOutput(output: InsertReportOutput): Promise<ReportOutput>;
@@ -118,6 +120,7 @@ export interface IStorage {
   cleanupStuckJobs(staleMinutes?: number): Promise<number>;
   getActiveUsersForWeeklyJobs(): Promise<number[]>;
   getJob(jobId: number): Promise<Job | undefined>;
+  cleanupOldReports(dailyMaxAgeDays?: number, weeklyMaxAgeDays?: number): Promise<{ dailyDeleted: number; weeklyDeleted: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -230,8 +233,12 @@ export class DatabaseStorage implements IStorage {
     return industry || undefined;
   }
 
-  async getReportsByUser(userId: number): Promise<Report[]> {
-    return db.select().from(reports).where(eq(reports.userId, userId)).orderBy(desc(reports.createdAt));
+  async getReportsByUser(userId: number, reportType?: string): Promise<Report[]> {
+    const conditions = [eq(reports.userId, userId)];
+    if (reportType) {
+      conditions.push(eq(reports.reportType, reportType));
+    }
+    return db.select().from(reports).where(and(...conditions)).orderBy(desc(reports.createdAt));
   }
 
   async getReport(id: number): Promise<Report | undefined> {
@@ -390,6 +397,32 @@ export class DatabaseStorage implements IStorage {
     const results = await db.select()
       .from(articleSummaries)
       .where(eq(articleSummaries.reportId, reportId))
+      .orderBy(
+        sql`${articleSummaries.relevanceScore} DESC NULLS LAST`,
+        sql`${articleSummaries.publishedAt} DESC NULLS LAST`
+      )
+      .limit(maxItems);
+    
+    return results;
+  }
+
+  async getArticleSummariesForUserTimeWindow(userId: number, startDate: Date, endDate: Date, maxItems: number): Promise<ArticleSummary[]> {
+    const userReports = await db.select({ id: reports.id })
+      .from(reports)
+      .where(
+        and(
+          eq(reports.userId, userId),
+          gte(reports.createdAt, startDate),
+          lt(reports.createdAt, endDate)
+        )
+      );
+    
+    if (userReports.length === 0) return [];
+    
+    const reportIds = userReports.map(r => r.id);
+    const results = await db.select()
+      .from(articleSummaries)
+      .where(inArray(articleSummaries.reportId, reportIds))
       .orderBy(
         sql`${articleSummaries.relevanceScore} DESC NULLS LAST`,
         sql`${articleSummaries.publishedAt} DESC NULLS LAST`
@@ -721,6 +754,34 @@ export class DatabaseStorage implements IStorage {
   async getJob(jobId: number): Promise<Job | undefined> {
     const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId));
     return job || undefined;
+  }
+
+  async cleanupOldReports(dailyMaxAgeDays: number = 10, weeklyMaxAgeDays: number = 90): Promise<{ dailyDeleted: number; weeklyDeleted: number }> {
+    const dailyCutoff = new Date();
+    dailyCutoff.setDate(dailyCutoff.getDate() - dailyMaxAgeDays);
+    
+    const weeklyCutoff = new Date();
+    weeklyCutoff.setDate(weeklyCutoff.getDate() - weeklyMaxAgeDays);
+
+    const oldDailyReports = await db.select({ id: reports.id })
+      .from(reports)
+      .where(and(eq(reports.reportType, 'daily'), lt(reports.createdAt, dailyCutoff)));
+    
+    const oldWeeklyReports = await db.select({ id: reports.id })
+      .from(reports)
+      .where(and(eq(reports.reportType, 'weekly'), lt(reports.createdAt, weeklyCutoff)));
+
+    const allOldIds = [...oldDailyReports, ...oldWeeklyReports].map(r => r.id);
+    
+    if (allOldIds.length > 0) {
+      await db.delete(reportOutputs).where(inArray(reportOutputs.reportId, allOldIds));
+      await db.delete(articleSummaries).where(inArray(articleSummaries.reportId, allOldIds));
+      await db.delete(sourceRuns).where(inArray(sourceRuns.reportId, allOldIds));
+      await db.delete(jobs).where(inArray(jobs.reportId, allOldIds));
+      await db.delete(reports).where(inArray(reports.id, allOldIds));
+    }
+
+    return { dailyDeleted: oldDailyReports.length, weeklyDeleted: oldWeeklyReports.length };
   }
 }
 

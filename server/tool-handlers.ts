@@ -1160,8 +1160,20 @@ async function fetchReportArticleSummaries(params: FetchReportArticleSummariesPa
     // Apply server defaults: max_items defaults to 18, clamp to [1..500]
     const maxItems = clamp(max_items ?? 18, 1, 500);
 
-    // Query the database
-    const summaries = await storage.getArticleSummariesForInsightAgent(report_id, maxItems);
+    // For weekly reports, pull article summaries across all user's reports in the time window
+    const report = await storage.getReport(report_id);
+    let summaries;
+    if (report && report.reportType === 'weekly' && report.timeWindowStart && report.timeWindowEnd) {
+      summaries = await storage.getArticleSummariesForUserTimeWindow(
+        report.userId,
+        new Date(report.timeWindowStart),
+        new Date(report.timeWindowEnd),
+        maxItems
+      );
+      notes.push(`Weekly report: pulling articles from ${report.timeWindowStart} to ${report.timeWindowEnd} across all user reports`);
+    } else {
+      summaries = await storage.getArticleSummariesForInsightAgent(report_id, maxItems);
+    }
 
     // Transform to contract format - minimal fields for insight agent to reduce token usage
     // Keep source_name as it's needed for sourcesUsed output
@@ -1234,7 +1246,7 @@ export async function upsertReportOutput(params: UpsertReportOutputInput): Promi
       ...output,
       executiveSummary: output.executiveSummary ?? "",
       keyTakeaways: output.keyTakeaways.map(t => t ?? ""),
-      watchedChanges: output.watchedChanges.map(wc => ({
+      watchedChanges: (output.watchedChanges ?? []).map(wc => ({
         whatChanged: wc.whatChanged.map(s => s ?? ""),
         whyItMatters: wc.whyItMatters.map(s => s ?? ""),
         recommendedActions: wc.recommendedActions.map(s => s ?? ""),

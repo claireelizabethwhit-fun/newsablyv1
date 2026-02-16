@@ -13,6 +13,7 @@ interface PreviousReport {
 interface PreviousReportsViewProps {
   onSelectReport: (reportId: number, hasSummariesOnly?: boolean) => void;
   currentReportId?: number | null;
+  reportType?: 'daily' | 'weekly';
 }
 
 const REPORTS_PER_PAGE = 5;
@@ -31,7 +32,7 @@ function truncateText(text: string, maxLength: number): string {
   return text.slice(0, maxLength).trim() + '...';
 }
 
-export function PreviousReportsView({ onSelectReport, currentReportId }: PreviousReportsViewProps) {
+export function PreviousReportsView({ onSelectReport, currentReportId, reportType = 'weekly' }: PreviousReportsViewProps) {
   const [reports, setReports] = useState<PreviousReport[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +41,7 @@ export function PreviousReportsView({ onSelectReport, currentReportId }: Previou
   useEffect(() => {
     const fetchReports = async () => {
       try {
-        const response = await fetch('/api/reports/with-outputs', {
+        const response = await fetch(`/api/reports/with-outputs?type=${reportType}`, {
           credentials: 'include'
         });
         if (!response.ok) {
@@ -56,7 +57,7 @@ export function PreviousReportsView({ onSelectReport, currentReportId }: Previou
     };
 
     fetchReports();
-  }, []);
+  }, [reportType]);
 
   const handleLoadMore = () => {
     setVisibleCount(prev => prev + REPORTS_PER_PAGE);

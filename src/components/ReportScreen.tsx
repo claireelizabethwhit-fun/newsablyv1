@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from './ui/tabs';
-import { FileText, Menu, User, Settings, Plus, ChevronRight, LogOut, Rss, Sliders } from 'lucide-react';
+import { FileText, Menu, User, Settings, Plus, ChevronRight, LogOut, Rss, Sliders, Clock, CalendarDays } from 'lucide-react';
 import { CurrentReportView } from './CurrentReportView';
 import { PreviousReportsView } from './PreviousReportsView';
 import { InsightsDetailView } from './InsightsDetailView';
+import { DailyReportView } from './DailyReportView';
 import { ManageAccountView } from './ManageAccountView';
 import { AddReportDialog } from './AddReportDialog';
 import { EmailNotificationPrompt } from './EmailNotificationPrompt';
@@ -34,6 +35,7 @@ interface ReportScreenProps {
 }
 
 export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed }: ReportScreenProps) {
+  const [reportView, setReportView] = useState<'daily' | 'weekly'>('daily');
   const [activeTab, setActiveTab] = useState('current');
   const [showInsightsDetail, setShowInsightsDetail] = useState(false);
   const [showManageAccount, setShowManageAccount] = useState(false);
@@ -94,7 +96,7 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
     
     const fetchMostRecentReport = async () => {
       try {
-        const response = await fetch('/api/reports/with-outputs', {
+        const response = await fetch(`/api/reports/with-outputs?type=${reportView}`, {
           credentials: 'include'
         });
         if (response.ok) {
@@ -108,6 +110,8 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
               setCurrentReportHasSummariesOnly(true);
               setShowInsightsDetail(true);
             }
+          } else {
+            setCurrentReportId(null);
           }
         }
       } catch (error) {
@@ -116,8 +120,9 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
         setIsLoadingInitialReport(false);
       }
     };
+    setIsLoadingInitialReport(true);
     fetchMostRecentReport();
-  }, [onboardingReportId, hasHandledOnboarding]);
+  }, [onboardingReportId, hasHandledOnboarding, reportView]);
 
   // Poll for new report after preferences update
   useEffect(() => {
@@ -125,7 +130,7 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
     
     const pollInterval = setInterval(async () => {
       try {
-        const response = await fetch('/api/reports/with-outputs', {
+        const response = await fetch(`/api/reports/with-outputs?type=${reportView}`, {
           credentials: 'include'
         });
         if (response.ok) {
@@ -451,6 +456,34 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
         </div>
       </header>
 
+      {/* Report View Navigation */}
+      <div className="bg-white px-5 lg:px-6 pt-4 pb-2">
+        <div className="flex gap-2">
+          <button
+            onClick={() => { setReportView('daily'); setActiveTab('current'); setShowInsightsDetail(false); }}
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all ${
+              reportView === 'daily'
+                ? 'bg-[#1F6FEB] text-white'
+                : 'text-[#64748B] hover:bg-[#F1F5F9]'
+            }`}
+          >
+            <Clock className="w-4 h-4" />
+            Daily Update
+          </button>
+          <button
+            onClick={() => { setReportView('weekly'); setActiveTab('current'); setShowInsightsDetail(false); }}
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all ${
+              reportView === 'weekly'
+                ? 'bg-[#1F6FEB] text-white'
+                : 'text-[#64748B] hover:bg-[#F1F5F9]'
+            }`}
+          >
+            <CalendarDays className="w-4 h-4" />
+            Weekly Insight
+          </button>
+        </div>
+      </div>
+
       {/* Tab Navigation */}
       <div className="bg-white px-5 lg:px-6 py-4">
         <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
@@ -503,6 +536,12 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
                     We're scanning news sources based on your updated preferences. This usually takes a minute or two.
                   </p>
                 </div>
+              ) : reportView === 'daily' ? (
+                <DailyReportView 
+                  reportId={currentReportId}
+                  onViewInsights={() => currentReportId && handleViewInsights(currentReportId)}
+                  onViewPreviousReport={() => setActiveTab('previous')}
+                />
               ) : currentReportId ? (
                 <CurrentReportView 
                   reportId={currentReportId}
@@ -518,6 +557,7 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
               <PreviousReportsView 
                 onSelectReport={handleSelectReport}
                 currentReportId={currentReportId}
+                reportType={reportView}
               />
             )}
           </>

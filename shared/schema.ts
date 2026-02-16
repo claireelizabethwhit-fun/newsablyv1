@@ -19,6 +19,7 @@ export const userProfiles = pgTable("user_profiles", {
   industryDefinition: text("industry_definition"),
   roleLevel: varchar("role_level", { length: 100 }),
   geography: varchar("geography", { length: 100 }),
+  timezone: varchar("timezone", { length: 100 }).default("Europe/London"),
   subtopics: json("subtopics").$type<string[]>().default([]),
   exclusions: json("exclusions").$type<string[]>().default([]),
   preferences: json("preferences").$type<{ tone?: string; depth?: string; maxItems?: number }>().default({}),
@@ -69,6 +70,7 @@ export const sourceRegionMappings = pgTable("source_region_mappings", {
 export const reports = pgTable("reports", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").references(() => users.id).notNull(),
+  reportType: varchar("report_type", { length: 20 }).default("daily").notNull(),
   industry: varchar("industry", { length: 100 }),
   roleLevel: varchar("role_level", { length: 100 }),
   geography: varchar("geography", { length: 100 }),

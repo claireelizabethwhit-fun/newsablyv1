@@ -38,8 +38,8 @@ The schema follows a multi-tenant news aggregation pattern:
 - **Sources**: Configurable news source configuration with RSS/sitemap URLs
 - **Source-Industry Mappings**: Maps sources to industries with anchor/specialist status
 - **Source-Region Mappings**: Maps sources to geographic regions (e.g., Europe, Global, APAC)
-- **Reports**: User-requested reports with article summaries (consolidated - no separate report_runs)
-- **Jobs**: Unified job queue for all agent types (source_scrolling, insight) with `agent_type` field
+- **Reports**: User reports with `report_type` ('daily'/'weekly'), article summaries, time windows. Daily reports auto-deleted after 10 days, weekly after 90 days.
+- **Jobs**: Unified job queue for all agent types (source_scrolling, daily_insight, weekly_insight, insight) with `agent_type` field
 - **Source Runs**: Per-source scraping runs, now reference `reports.id` directly
 - **Article Summaries**: Agent output, reference `reports.id` and `source_runs.id` (no run_id)
 - **Report Outputs**: Insight agent output, reference `reports.id` directly (no report_run_id)
@@ -57,11 +57,14 @@ After account creation, the app shows a celebratory loading experience:
 - `GET /api/onboarding/article-count` - Returns article count for latest report
 
 ### AI Agents Architecture
-The app uses two OpenAI-powered agents:
-- **source_scrolling agent**: Scrapes configured news sources (RSS/sitemaps), fetches articles, and generates summaries. Outputs to `article_summaries` table.
-- **insight agent**: Takes article summaries and generates personalized insights, trends, and reports based on user preferences. Outputs to `report_outputs` table.
+The app uses OpenAI-powered agents with a dual daily/weekly system:
+- **source_scrolling agent**: Scrapes configured news sources (RSS/sitemaps), fetches articles, and generates summaries. Uses 24-hour time window. Outputs to `article_summaries` table.
+- **daily_insight agent**: Generates lightweight daily insights (key takeaways + executive summary, watchedChanges optional). Triggered after every source scrolling run.
+  - **Workflow**: `wf_698c4a5ba6508190ae1aa16a93b09bf708759d69f4efee45`
+- **weekly_insight agent**: Generates comprehensive weekly analysis (key takeaways + executive summary + watchedChanges required). Only triggered on Mondays. Pulls article summaries across all daily reports for the past 7 days.
+- **insight agent** (legacy): Kept for backward compatibility with existing queued jobs.
+- **Worker**: `server/insight-worker.ts` polls unified `jobs` queue for `agent_type` in ('daily_insight', 'weekly_insight', 'insight')
   - **API**: OpenAI Responses API with MCP remote tools
-  - **Worker**: `server/insight-worker.ts` polls unified `jobs` queue for `agent_type='insight'`
   - **MCP Tools**: Calls `fetch_report_article_summaries` then `upsert_report_output`
   - **Model**: gpt-4o generates executive summary, key takeaways, and watched changes
   - **Verification**: Worker confirms report output stored before marking job completed

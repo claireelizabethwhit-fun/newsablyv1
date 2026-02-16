@@ -101,6 +101,18 @@ function getTimeWindow(): { start_date: string; end_date: string } {
   const now = new Date();
   const endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const startDate = new Date(endDate);
+  startDate.setUTCDate(startDate.getUTCDate() - 1);
+  
+  return {
+    start_date: formatDateUTC(startDate),
+    end_date: formatDateUTC(endDate),
+  };
+}
+
+function getWeeklyTimeWindow(): { start_date: string; end_date: string } {
+  const now = new Date();
+  const endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const startDate = new Date(endDate);
   startDate.setUTCDate(startDate.getUTCDate() - 7);
   
   return {
@@ -527,6 +539,7 @@ async function processJob(job: Job, workerId: string): Promise<void> {
   const timeWindow = getTimeWindow();
   const report = await storage.createReport({
     userId: job.userId,
+    reportType: 'daily',
     industry: profile.industry,
     roleLevel: profile.roleLevel || undefined,
     geography: profile.geography || undefined,
@@ -620,23 +633,58 @@ async function processJob(job: Job, workerId: string): Promise<void> {
       
       await storage.updateReportStatus(report.id, status === "completed" ? "complete" : "complete");
       
-      // Enqueue insight job for any successful completion (4+ sources)
-      console.log(`[WORKER ${workerId}] Source scrolling ${status} (${completedCount}/${WORKER_CONFIG.MAX_SOURCES_PER_JOB}) - enqueueing insight job for report ${report.id} after 45s delay`);
+      // Always enqueue daily insight
+      console.log(`[WORKER ${workerId}] Source scrolling ${status} (${completedCount}/${WORKER_CONFIG.MAX_SOURCES_PER_JOB}) - enqueueing daily_insight job for report ${report.id} after 45s delay`);
       await new Promise(resolve => setTimeout(resolve, 45000));
       try {
-        const insightJob = await storage.enqueueJob(
+        const dailyInsightJob = await storage.enqueueJob(
           job.userId,
-          'insight',
+          'daily_insight',
           job.triggerType as JobTriggerType,
           new Date(),
           report.id,
           job.id
         );
-        if (insightJob) {
-          console.log(`[WORKER ${workerId}] Enqueued insight job ${insightJob.id} for report ${report.id}`);
+        if (dailyInsightJob) {
+          console.log(`[WORKER ${workerId}] Enqueued daily_insight job ${dailyInsightJob.id} for report ${report.id}`);
         }
       } catch (insightError) {
-        console.error(`[WORKER ${workerId}] Failed to enqueue insight job:`, insightError);
+        console.error(`[WORKER ${workerId}] Failed to enqueue daily_insight job:`, insightError);
+      }
+
+      // On Mondays, also create weekly report and enqueue weekly_insight
+      const dayOfWeek = new Date().getUTCDay();
+      if (dayOfWeek === 1) {
+        try {
+          const weeklyTimeWindow = getWeeklyTimeWindow();
+          const weeklyReport = await storage.createReport({
+            userId: job.userId,
+            reportType: 'weekly',
+            industry: profile.industry,
+            roleLevel: profile.roleLevel || undefined,
+            geography: profile.geography || undefined,
+            subtopics: profile.subtopics || [],
+            exclusions: profile.exclusions || [],
+            preferences: profile.preferences || {},
+            timeWindowStart: new Date(weeklyTimeWindow.start_date),
+            timeWindowEnd: new Date(weeklyTimeWindow.end_date),
+            status: "running",
+          });
+          
+          const weeklyInsightJob = await storage.enqueueJob(
+            job.userId,
+            'weekly_insight',
+            job.triggerType as JobTriggerType,
+            new Date(),
+            weeklyReport.id,
+            job.id
+          );
+          if (weeklyInsightJob) {
+            console.log(`[WORKER ${workerId}] Enqueued weekly_insight job ${weeklyInsightJob.id} for weekly report ${weeklyReport.id}`);
+          }
+        } catch (weeklyError) {
+          console.error(`[WORKER ${workerId}] Failed to create weekly report/job:`, weeklyError);
+        }
       }
     } else {
       const errors = sourceResults
@@ -724,17 +772,17 @@ export function stopWorker(): void {
   }
 }
 
-export async function enqueueWeeklyJobs(): Promise<number> {
+export async function enqueueDailyJobs(): Promise<number> {
   const userIds = await storage.getActiveUsersForWeeklyJobs();
   let enqueuedCount = 0;
 
   for (const userId of userIds) {
-    const job = await storage.enqueueJob(userId, 'source_scrolling', 'weekly');
+    const job = await storage.enqueueJob(userId, 'source_scrolling', 'daily');
     if (job) {
       enqueuedCount++;
     }
   }
 
-  console.log(`[WEEKLY] Enqueued ${enqueuedCount} weekly jobs for ${userIds.length} active users`);
+  console.log(`[DAILY] Enqueued ${enqueuedCount} daily jobs for ${userIds.length} active users`);
   return enqueuedCount;
 }

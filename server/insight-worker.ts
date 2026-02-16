@@ -70,11 +70,12 @@ function formatDateUTC(date: Date): string {
   return date.toISOString().split("T")[0];
 }
 
-function getTimeWindow(): { start_date: string; end_date: string } {
+function getTimeWindow(agentType: string = 'weekly_insight'): { start_date: string; end_date: string } {
   const now = new Date();
   const endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const startDate = new Date(endDate);
-  startDate.setUTCDate(startDate.getUTCDate() - 7);
+  const daysBack = agentType === 'daily_insight' ? 1 : 7;
+  startDate.setUTCDate(startDate.getUTCDate() - daysBack);
   
   return {
     start_date: formatDateUTC(startDate),
@@ -87,7 +88,7 @@ function buildInsightAgentPayload(
   insightJob: Job,
   profile: UserProfile
 ): InsightAgentPayload {
-  const timeWindow = getTimeWindow();
+  const timeWindow = getTimeWindow(insightJob.agentType);
   
   return {
     schema_version: "v1",
@@ -113,8 +114,47 @@ function buildInsightAgentPayload(
   };
 }
 
-function buildInsightAgentInstructions(payload: InsightAgentPayload): string {
-  return `You are an insight agent for Newsably, a news intelligence platform. Your job is to analyze article summaries and generate actionable insights for product managers.
+function buildInsightAgentInstructions(payload: InsightAgentPayload, agentType: string = 'weekly_insight'): string {
+  const isDaily = agentType === 'daily_insight';
+  
+  const outputStructure = isDaily
+    ? `{
+  "schema_version": "v1",
+  "request_context": {
+    "reportId": ${payload.request_context.reportId}
+  },
+  "output": {
+    "executiveSummary": "2-3 sentence summary of key developments",
+    "keyTakeaways": ["insight 1", "insight 2", ...up to ${payload.constraints.max_takeaways}],
+    "watchedChanges": [],
+    "sourcesUsed": ["Source 1", "Source 2", ...]
+  }
+}`
+    : `{
+  "schema_version": "v1",
+  "request_context": {
+    "reportId": ${payload.request_context.reportId}
+  },
+  "output": {
+    "executiveSummary": "2-3 sentence summary of key developments",
+    "keyTakeaways": ["insight 1", "insight 2", ...up to ${payload.constraints.max_takeaways}],
+    "watchedChanges": [
+      {
+        "whatChanged": ["bullet 1", "bullet 2"],
+        "whyItMatters": ["bullet 1", "bullet 2"],
+        "recommendedActions": ["action 1", "action 2"]
+      }
+    ],
+    "sourcesUsed": ["Source 1", "Source 2", ...]
+  }
+}`;
+
+  const reportTypeLabel = isDaily ? "daily" : "weekly";
+  const watchedChangesNote = isDaily 
+    ? "- For daily reports, set watchedChanges to an empty array []."
+    : "- Include watchedChanges with detailed analysis of what changed, why it matters, and recommended actions.";
+
+  return `You are an insight agent for Newsably, a news intelligence platform. Your job is to analyze article summaries and generate actionable ${reportTypeLabel} insights for product managers.
 
 ## MANDATORY: You MUST call BOTH tools
 
@@ -134,6 +174,7 @@ After receiving the articles, analyze them and IMMEDIATELY call upsert_report_ou
 Even if you receive only 1-2 articles, you MUST still call upsert_report_output with whatever insights you can generate.
 
 Context for analysis:
+- Report type: ${reportTypeLabel}
 - Industry: ${payload.profile.industry}
 - Industry Definition: ${payload.profile.industry_definition}
 - Subtopics: ${payload.profile.subtopics.join(", ")}
@@ -142,30 +183,14 @@ Context for analysis:
 - Time window: ${payload.time_window.start_date} to ${payload.time_window.end_date}
 
 Call upsert_report_output with this EXACT structure:
-{
-  "schema_version": "v1",
-  "request_context": {
-    "reportId": ${payload.request_context.reportId}
-  },
-  "output": {
-    "executiveSummary": "2-3 sentence summary of key developments",
-    "keyTakeaways": ["insight 1", "insight 2", ...up to ${payload.constraints.max_takeaways}],
-    "watchedChanges": [
-      {
-        "whatChanged": ["bullet 1", "bullet 2"],
-        "whyItMatters": ["bullet 1", "bullet 2"],
-        "recommendedActions": ["action 1", "action 2"]
-      }
-    ],
-    "sourcesUsed": ["Source 1", "Source 2", ...]
-  }
-}
+${outputStructure}
 
 CRITICAL REMINDERS:
 - You MUST call upsert_report_output. This is NON-NEGOTIABLE.
 - Even with few articles, generate whatever insights you can.
 - The sourcesUsed array should contain the source_name values from the articles.
-- Focus on insights actionable for someone at the ${payload.profile.role_level} level.`;
+- Focus on insights actionable for someone at the ${payload.profile.role_level} level.
+${watchedChangesNote}`;
 }
 
 interface InsightAgentResult {
@@ -175,7 +200,7 @@ interface InsightAgentResult {
   isRateLimited?: boolean;
 }
 
-async function callInsightAgent(payload: InsightAgentPayload): Promise<InsightAgentResult> {
+async function callInsightAgent(payload: InsightAgentPayload, agentType: string = 'weekly_insight'): Promise<InsightAgentResult> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     return { success: false, error: "OPENAI_API_KEY not configured" };
@@ -188,7 +213,7 @@ async function callInsightAgent(payload: InsightAgentPayload): Promise<InsightAg
 
   const apiUrl = getOpenAIApiUrl();
   const mcpServerUrl = getMCPServerUrl();
-  const instructions = buildInsightAgentInstructions(payload);
+  const instructions = buildInsightAgentInstructions(payload, agentType);
 
   console.log(`[INSIGHT_WORKER] Calling Responses API with MCP server: ${mcpServerUrl}`);
 
@@ -323,9 +348,9 @@ async function processInsightJob(job: Job, workerId: string): Promise<void> {
       const requestId = generateUUID();
       const payload = buildInsightAgentPayload(requestId, job, profile);
 
-      console.log(`[INSIGHT_WORKER ${workerId}] Calling insight agent (attempt ${attempt + 1}/${INSIGHT_WORKER_CONFIG.MAX_RETRIES}) with request_id: ${requestId}`);
+      console.log(`[INSIGHT_WORKER ${workerId}] Calling ${job.agentType} agent (attempt ${attempt + 1}/${INSIGHT_WORKER_CONFIG.MAX_RETRIES}) with request_id: ${requestId}`);
       
-      const result = await callInsightAgent(payload);
+      const result = await callInsightAgent(payload, job.agentType);
 
       if (result.success) {
         const output = await storage.getReportOutput(job.reportId!);
@@ -377,13 +402,16 @@ async function insightWorkerTick(workerId: string): Promise<void> {
       console.log(`[INSIGHT_WORKER ${workerId}] Cleaned up ${cleanedUp} stuck jobs`);
     }
     
-    const jobs = await storage.claimJobs(workerId, 'insight', INSIGHT_WORKER_CONFIG.JOBS_PER_TICK);
+    const dailyJobs = await storage.claimJobs(workerId, 'daily_insight', INSIGHT_WORKER_CONFIG.JOBS_PER_TICK);
+    const weeklyJobs = await storage.claimJobs(workerId, 'weekly_insight', INSIGHT_WORKER_CONFIG.JOBS_PER_TICK);
+    const legacyJobs = await storage.claimJobs(workerId, 'insight', INSIGHT_WORKER_CONFIG.JOBS_PER_TICK);
+    const jobs = [...dailyJobs, ...weeklyJobs, ...legacyJobs];
     
     if (jobs.length === 0) {
       return;
     }
 
-    console.log(`[INSIGHT_WORKER ${workerId}] Claimed ${jobs.length} insight jobs`);
+    console.log(`[INSIGHT_WORKER ${workerId}] Claimed ${jobs.length} insight jobs (${dailyJobs.length} daily, ${weeklyJobs.length} weekly, ${legacyJobs.length} legacy)`);
 
     for (const job of jobs) {
       try {

@@ -157,7 +157,7 @@ export const upsertReportOutputInputSchema = z.object({
     schemaVersion: z.literal("v1").describe("Output schema version (must be 'v1')"),
     executiveSummary: z.string().min(20).max(650).describe("Executive summary (20-650 chars)"),
     keyTakeaways: z.array(z.string().min(12).max(160)).min(3).max(7).describe("Key takeaways (3-7 items, each 12-160 chars)"),
-    watchedChanges: z.array(watchedChangeItemSchema).min(2).max(6).describe("Watched changes (2-6 items)"),
+    watchedChanges: z.array(watchedChangeItemSchema).max(6).optional().default([]).describe("Watched changes (0-6 items, optional for daily reports)"),
     sourcesUsed: z.array(z.string().max(120)).max(60).describe("Sources used (max 60 items, each max 120 chars)"),
     sourcesScanned: z.number().int().min(0).max(200).describe("Number of sources scanned (0-200)"),
     sourceCoverage: z.number().min(0).max(1).describe("Source coverage ratio (0-1)"),

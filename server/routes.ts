@@ -10,7 +10,7 @@ import toolsRouter from "./tools-router";
 import { runReportOrchestration } from "./orchestration";
 import { sendPasswordResetEmail } from "./email";
 import { createMcpServer, SSEServerTransport } from "./mcp-server";
-import { startWorker, enqueueWeeklyJobs } from "./job-worker";
+import { startWorker, enqueueDailyJobs } from "./job-worker";
 import { pool } from "./db";
 
 // Helper to enqueue source_scrolling job without blocking the request
@@ -273,7 +273,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "Not authenticated" });
       }
       
-      const reports = await storage.getReportsByUser(userId);
+      const reportType = req.query.type as string | undefined;
+      const reports = await storage.getReportsByUser(userId, reportType);
       res.json(reports);
     } catch (error) {
       console.error("Error fetching reports:", error);
@@ -289,7 +290,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "Not authenticated" });
       }
       
-      const reports = await storage.getReportsByUser(userId);
+      const reportType = req.query.type as string | undefined;
+      const reports = await storage.getReportsByUser(userId, reportType);
       
       const reportsWithOutputs = await Promise.all(
         reports.map(async (report) => {
@@ -300,9 +302,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           return {
             id: report.id,
+            reportType: report.reportType,
             createdAt: output?.createdAt || report.createdAt,
             executiveSummary: output?.executiveSummary || null,
             keyTakeaways: output?.keyTakeaways || [],
+            watchedChanges: output?.watchedChanges || [],
             status: report.status,
             hasOutputs,
             hasSummariesOnly,
@@ -537,7 +541,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
       
-      const insightJob = await storage.getLatestJobForReport(reportId, 'insight');
+      const dailyInsightJob = await storage.getLatestJobForReport(reportId, 'daily_insight');
+      const weeklyInsightJob = await storage.getLatestJobForReport(reportId, 'weekly_insight');
+      const insightJob = dailyInsightJob || weeklyInsightJob;
       
       if (!insightJob) {
         return res.json({ 
@@ -1055,14 +1061,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ============ Job Queue Scheduling (Protected by TOOL_SECRET) ============
   
-  // Schedule weekly jobs for all active users (called by cron at 09:00 UTC Monday)
-  app.post("/api/jobs/schedule-weekly", toolAuth, async (req, res) => {
+  // Schedule daily jobs for all active users (called by cron daily)
+  app.post("/api/jobs/schedule-daily", toolAuth, async (req, res) => {
     try {
-      const count = await enqueueWeeklyJobs();
-      res.json({ success: true, jobsEnqueued: count });
+      const count = await enqueueDailyJobs();
+      
+      const cleanup = await storage.cleanupOldReports(10, 90);
+      if (cleanup.dailyDeleted > 0 || cleanup.weeklyDeleted > 0) {
+        console.log(`[CLEANUP] Deleted ${cleanup.dailyDeleted} daily reports (>10d) and ${cleanup.weeklyDeleted} weekly reports (>90d)`);
+      }
+      
+      res.json({ success: true, jobsEnqueued: count, cleanup });
     } catch (error) {
-      console.error("Error scheduling weekly jobs:", error);
-      res.status(500).json({ message: "Failed to schedule weekly jobs" });
+      console.error("Error scheduling daily jobs:", error);
+      res.status(500).json({ message: "Failed to schedule daily jobs" });
     }
   });
 
