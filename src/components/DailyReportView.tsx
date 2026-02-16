@@ -113,7 +113,7 @@ export function DailyReportView({ reportId, onViewInsights, onViewPreviousReport
 
         {reportData.executiveSummary && (
           <div className="bg-white rounded-2xl p-5 border border-[#E2E8F0] shadow-sm">
-            <h3 className="text-[#0F172A] mb-3 font-medium">Summary</h3>
+            <h3 className="text-[#0F172A] mb-3 font-medium">TLDR</h3>
             <p className="text-[#475569] text-sm leading-relaxed">{reportData.executiveSummary}</p>
           </div>
         )}
