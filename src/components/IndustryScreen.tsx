@@ -70,8 +70,8 @@ export function IndustryScreen({
           </div>
 
           <div className="space-y-3">
-            <h1 className="text-[#0F172A] text-[40px]" style={{ lineHeight: '1.1' }}>What industry do you work in?</h1>
-            <p className="text-[#64748B] text-lg">
+            <h1 className="text-[#0F172A]" style={{ fontSize: '40px', lineHeight: '1.1', fontWeight: 700 }}>What industry do you work in?</h1>
+            <p className="text-[#64748B]" style={{ fontSize: '18px' }}>
               Help us personalize your experience
             </p>
           </div>
@@ -88,7 +88,7 @@ export function IndustryScreen({
 
           {selectedIndustry && selectedIndustry !== 'Other' && (
             <div className="space-y-1.5 animate-fadeIn">
-              <label className="text-[15px] font-bold text-[#1F6FEB]">
+              <label className="font-bold text-[#1F6FEB]" style={{ fontSize: '15px' }}>
                 Help us provide better insights by describing your industry in your own words
               </label>
               <input
@@ -106,7 +106,8 @@ export function IndustryScreen({
           <Button
             onClick={onNext}
             disabled={!canProceed}
-            className="w-full h-14 rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#14B8A6] hover:shadow-lg hover:shadow-[#2DD4BF]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] text-[22px]"
+            className="w-full rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#14B8A6] hover:shadow-lg hover:shadow-[#2DD4BF]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98]"
+            style={{ height: '56px', fontSize: '22px' }}
           >
             Continue
           </Button>

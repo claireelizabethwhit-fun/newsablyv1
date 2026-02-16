@@ -230,7 +230,7 @@ export function PreferencesUpdateFlow({ onComplete, onCancel }: PreferencesUpdat
           </div>
 
           <div className="space-y-3">
-            <h1 className="text-[#0F172A]" style={{ fontSize: '40px', lineHeight: '1.1' }}>Confirm your updates</h1>
+            <h1 className="text-[#0F172A]" style={{ fontSize: '40px', lineHeight: '1.1', fontWeight: 700 }}>Confirm your updates</h1>
             <p className="text-[#64748B] text-lg">
               Review your new preferences before saving
             </p>

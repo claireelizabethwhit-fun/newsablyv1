@@ -37,8 +37,8 @@ export function GeographyScreen({
           </div>
 
           <div className="space-y-3">
-            <h1 className="text-[#0F172A] text-[40px]" style={{ lineHeight: '1.1' }}>Lastly, where should we focus?</h1>
-            <p className="text-[#64748B] text-lg">
+            <h1 className="text-[#0F172A]" style={{ fontSize: '40px', lineHeight: '1.1', fontWeight: 700 }}>Lastly, where should we focus?</h1>
+            <p className="text-[#64748B]" style={{ fontSize: '18px' }}>
               We'll prioritize news and insights from your region
             </p>
           </div>
@@ -55,7 +55,8 @@ export function GeographyScreen({
           <Button
             onClick={onNext}
             disabled={!canProceed}
-            className="w-full h-14 rounded-full bg-gradient-to-r from-[#1F6FEB] to-[#1557C0] hover:shadow-lg hover:shadow-[#1F6FEB]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] text-[22px]"
+            className="w-full rounded-full bg-gradient-to-r from-[#1F6FEB] to-[#1557C0] hover:shadow-lg hover:shadow-[#1F6FEB]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98]"
+            style={{ height: '56px', fontSize: '22px' }}
           >
             Continue
           </Button>

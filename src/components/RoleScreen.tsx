@@ -33,8 +33,8 @@ export function RoleScreen({
           </div>
 
           <div className="space-y-3">
-            <h1 className="text-[#0F172A] text-[40px]" style={{ lineHeight: '1.1' }}>What is your role?</h1>
-            <p className="text-[#64748B] text-lg">
+            <h1 className="text-[#0F172A]" style={{ fontSize: '40px', lineHeight: '1.1', fontWeight: 700 }}>What is your role?</h1>
+            <p className="text-[#64748B]" style={{ fontSize: '18px' }}>
               This helps us tailor content to your seniority level
             </p>
           </div>
@@ -51,7 +51,8 @@ export function RoleScreen({
           <Button
             onClick={onNext}
             disabled={!canProceed}
-            className="w-full h-14 rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#14B8A6] hover:shadow-lg hover:shadow-[#2DD4BF]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] text-[22px]"
+            className="w-full rounded-full bg-gradient-to-r from-[#2DD4BF] to-[#14B8A6] hover:shadow-lg hover:shadow-[#2DD4BF]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98]"
+            style={{ height: '56px', fontSize: '22px' }}
           >
             Continue
           </Button>

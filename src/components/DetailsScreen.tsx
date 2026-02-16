@@ -53,8 +53,8 @@ export function DetailsScreen({
           </div>
 
           <div className="space-y-3">
-            <h1 className="text-[#0F172A] text-[40px]" style={{ lineHeight: '1.1' }}>Create Account</h1>
-            <p className="text-[#64748B] text-lg">
+            <h1 className="text-[#0F172A]" style={{ fontSize: '40px', lineHeight: '1.1', fontWeight: 700 }}>Create Account</h1>
+            <p className="text-[#64748B]" style={{ fontSize: '18px' }}>
               Set up your account to get personalized insights
             </p>
           </div>
@@ -139,7 +139,8 @@ export function DetailsScreen({
           <Button
             onClick={onNext}
             disabled={!canProceed || isSubmitting}
-            className="w-full h-14 rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#EE5A52] hover:shadow-lg hover:shadow-[#FF6B6B]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] text-[22px]"
+            className="w-full rounded-full bg-gradient-to-r from-[#FF6B6B] to-[#EE5A52] hover:shadow-lg hover:shadow-[#FF6B6B]/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98]"
+            style={{ height: '56px', fontSize: '22px' }}
           >
             {isSubmitting ? 'Creating Account...' : 'Create Account'}
           </Button>
