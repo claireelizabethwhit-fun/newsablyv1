@@ -23,15 +23,21 @@ export function OnboardingLayout({
         <div className="absolute bottom-0 left-0 w-64 h-64 bg-gradient-to-tr from-[#FF6B6B]/10 to-transparent rounded-full blur-3xl" />
       </div>
       
-      <div className="flex-1 flex flex-col px-4 lg:px-5 pb-2 relative z-10 min-h-0 overflow-y-auto">
-        <div className="flex-1 flex flex-col max-w-md mx-auto w-full">
+      <div
+        className="flex-1 flex flex-col pb-2 relative z-10 min-h-0 overflow-y-auto"
+        style={{ alignItems: 'center' }}
+      >
+        <div
+          className="flex-1 flex flex-col"
+          style={{ width: '100%', maxWidth: '28rem', paddingLeft: '1rem', paddingRight: '1rem' }}
+        >
           {children}
         </div>
       </div>
 
       {showProgress && (
         <div className="px-4 lg:px-5 pb-3 sm:pb-4 relative z-10 shrink-0">
-          <div className="max-w-md mx-auto">
+          <div style={{ maxWidth: '28rem', marginLeft: 'auto', marginRight: 'auto', width: '100%' }}>
             <Progress 
               value={progressValue} 
               className="h-1.5 bg-[#E2E8F0]"
