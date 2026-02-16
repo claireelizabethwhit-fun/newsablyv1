@@ -75,7 +75,7 @@ export function OnboardingLayout({
               value={progressValue} 
               className="h-1.5 bg-[#E2E8F0]"
             />
-            <div className="flex justify-between items-center mt-1.5 text-xs sm:text-sm text-[#64748B]">
+            <div className="flex justify-between items-center mt-1.5 text-sm text-[#64748B]">
               <span>Step {currentStep} of {totalSteps}</span>
               <span>{Math.round(progressValue)}%</span>
             </div>
