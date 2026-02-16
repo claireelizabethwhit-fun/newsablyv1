@@ -39,12 +39,13 @@ export function BubbleSelect({
   const isSelected = (value: string) => selectedValues.includes(value);
 
   return (
-    <div className="flex flex-wrap gap-2.5">
+    <div className="flex flex-wrap" style={{ gap: '12px' }}>
       {options.map((option) => (
         <button
           key={option}
           onClick={() => handleBubbleClick(option)}
-          className={`px-4 py-2 text-base rounded-full transition-all duration-200 transform hover:scale-105 active:scale-95 ${
+          style={{ padding: '10px 20px', fontSize: '16px' }}
+          className={`rounded-full transition-all duration-200 transform hover:scale-105 active:scale-95 ${
             isSelected(option)
               ? 'bg-gradient-to-r from-[#1F6FEB] to-[#1557c0] text-white shadow-lg shadow-[#1F6FEB]/30'
               : 'bg-white text-[#0F172A] border-2 border-[#E2E8F0] hover:border-[#1F6FEB] hover:shadow-md'
