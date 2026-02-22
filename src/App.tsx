@@ -130,17 +130,6 @@ export default function App() {
         geography: selectedGeography,
       };
       
-      console.log('[ONBOARDING] Payload constructed:', { 
-        email: email ? `${email.substring(0, 3)}...` : 'empty',
-        hasPassword: !!password,
-        name,
-        industry: payload.industry,
-        subtopicsCount: selectedInterests.length,
-        roleLevel: selectedRole,
-        geography: selectedGeography
-      });
-      
-      console.log('[ONBOARDING] Sending fetch request...');
       const response = await fetch('/api/onboarding/complete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
