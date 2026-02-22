@@ -960,18 +960,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { email, password, name, industry, industryDefinition, subtopics, roleLevel, geography } = req.body;
       
-      // Debug logging to track what data is received
-      console.log("[ONBOARDING] Received request:", {
-        email: email ? `${email.substring(0, 3)}...` : undefined,
-        hasPassword: !!password,
-        name,
-        industry,
-        industryDefinition: industryDefinition ? industryDefinition.substring(0, 50) : undefined,
-        subtopics,
-        roleLevel,
-        geography,
-      });
-      
       // Validate required fields
       if (!email || !password) {
         console.log("[ONBOARDING] Validation failed: Email and password required");
