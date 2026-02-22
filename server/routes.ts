@@ -886,17 +886,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { token, newPassword } = req.body;
       
-      console.log(`[RESET-PASSWORD ${requestId}] Password reset attempt`, {
-        timestamp: new Date().toISOString(),
-        hasToken: !!token,
-        tokenPrefix: token ? token.substring(0, 8) + '...' : 'none',
-        hasPassword: !!newPassword,
-        passwordLength: newPassword?.length || 0,
-        ip: req.ip || req.headers['x-forwarded-for'] || 'unknown',
-        userAgent: req.headers['user-agent']?.substring(0, 100) || 'none',
-        origin: req.headers['origin'] || 'none',
-        referer: req.headers['referer'] || 'none',
-      });
       
       if (!token || !newPassword) {
         console.log(`[RESET-PASSWORD ${requestId}] Missing required fields`);
