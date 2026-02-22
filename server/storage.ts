@@ -119,6 +119,7 @@ export interface IStorage {
   failJob(jobId: number, error: string, sourceResults?: SourceResult[]): Promise<void>;
   cleanupStuckJobs(staleMinutes?: number): Promise<number>;
   getActiveUsersForWeeklyJobs(): Promise<number[]>;
+  getAllUsersWithProfiles(): Promise<number[]>;
   getJob(jobId: number): Promise<Job | undefined>;
   cleanupOldReports(dailyMaxAgeDays?: number, weeklyMaxAgeDays?: number): Promise<{ dailyDeleted: number; weeklyDeleted: number }>;
 }
@@ -749,6 +750,14 @@ export class DatabaseStorage implements IStorage {
       .where(gte(userProfiles.updatedAt, oneWeekAgo));
     
     return activeUsers.map(u => u.userId);
+  }
+
+  async getAllUsersWithProfiles(): Promise<number[]> {
+    const usersWithProfiles = await db
+      .select({ userId: userProfiles.userId })
+      .from(userProfiles);
+    
+    return usersWithProfiles.map(u => u.userId);
   }
 
   async getJob(jobId: number): Promise<Job | undefined> {

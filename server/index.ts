@@ -10,8 +10,9 @@ import connectPgSimple from "connect-pg-simple";
 import pg from "pg";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic } from "./vite";
-import { startWorker } from "./job-worker";
+import { startWorker, enqueueDailyJobs } from "./job-worker";
 import { startInsightWorker } from "./insight-worker";
+import { storage } from "./storage";
 
 const app = express();
 
@@ -119,5 +120,39 @@ app.use((req, res, next) => {
     // Start the job queue workers
     startWorker();
     startInsightWorker();
+
+    // On startup, check if daily jobs need to be enqueued (catches missed days)
+    setTimeout(async () => {
+      try {
+        console.log('[SCHEDULER] Startup check: ensuring daily jobs are enqueued...');
+        const count = await enqueueDailyJobs();
+        if (count > 0) {
+          console.log(`[SCHEDULER] Startup: enqueued ${count} daily jobs`);
+        }
+        const cleanup = await storage.cleanupOldReports(10, 90);
+        if (cleanup.dailyDeleted > 0 || cleanup.weeklyDeleted > 0) {
+          console.log(`[CLEANUP] Startup: deleted ${cleanup.dailyDeleted} daily reports (>10d) and ${cleanup.weeklyDeleted} weekly reports (>90d)`);
+        }
+      } catch (error) {
+        console.error('[SCHEDULER] Startup daily job check failed:', error);
+      }
+    }, 10_000); // Wait 10 seconds after startup for DB connections to stabilize
+
+    // Periodic check every 2 hours to ensure daily jobs are running
+    setInterval(async () => {
+      try {
+        console.log('[SCHEDULER] Periodic check: ensuring daily jobs are enqueued...');
+        const count = await enqueueDailyJobs();
+        if (count > 0) {
+          console.log(`[SCHEDULER] Periodic: enqueued ${count} daily jobs`);
+        }
+        const cleanup = await storage.cleanupOldReports(10, 90);
+        if (cleanup.dailyDeleted > 0 || cleanup.weeklyDeleted > 0) {
+          console.log(`[CLEANUP] Periodic: deleted ${cleanup.dailyDeleted} daily reports (>10d) and ${cleanup.weeklyDeleted} weekly reports (>90d)`);
+        }
+      } catch (error) {
+        console.error('[SCHEDULER] Periodic daily job check failed:', error);
+      }
+    }, 2 * 60 * 60 * 1000); // Every 2 hours
   });
 })();

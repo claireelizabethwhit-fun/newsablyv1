@@ -773,7 +773,7 @@ export function stopWorker(): void {
 }
 
 export async function enqueueDailyJobs(): Promise<number> {
-  const userIds = await storage.getActiveUsersForWeeklyJobs();
+  const userIds = await storage.getAllUsersWithProfiles();
   let enqueuedCount = 0;
 
   for (const userId of userIds) {
@@ -783,6 +783,8 @@ export async function enqueueDailyJobs(): Promise<number> {
     }
   }
 
-  console.log(`[DAILY] Enqueued ${enqueuedCount} daily jobs for ${userIds.length} active users`);
+  if (enqueuedCount > 0) {
+    console.log(`[DAILY] Enqueued ${enqueuedCount} daily jobs for ${userIds.length} users with profiles`);
+  }
   return enqueuedCount;
 }
