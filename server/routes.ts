@@ -99,10 +99,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const toolSecret = process.env.TOOL_SECRET;
 
     console.log("[MCP] Message request received:", req.method, req.url);
-    console.log("[MCP] Request headers:", JSON.stringify({
-      'content-type': req.headers['content-type'],
-      'authorization': authHeader ? 'Bearer ***' : 'missing'
-    }));
 
     if (!toolSecret || !authHeader || !authHeader.startsWith("Bearer ") || authHeader.substring(7) !== toolSecret) {
       console.log("[MCP] Message request rejected: invalid authorization");
