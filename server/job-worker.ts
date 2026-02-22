@@ -288,7 +288,7 @@ ${articleText.slice(0, 4000)}`
         ? parsed.topics.slice(0, 6).map(t => String(t).slice(0, 50))
         : [profile.industry_definition || "General"];
       const relevance_score = typeof parsed.relevance_score === "number" 
-        ? Math.max(0.4, Math.min(1.0, parsed.relevance_score))
+        ? Math.max(0.45, Math.min(1.0, parsed.relevance_score))
         : 0.5;
       const selection_reason = parsed.selection_reason && parsed.selection_reason.length >= 20
         ? parsed.selection_reason.slice(0, 200)

@@ -98,11 +98,11 @@ export const storeArticleSummaryInputSchema = z.object({
     title: z.string().describe("Article title (required)"),
     published_at: z.string().optional().describe("Published date YYYY-MM-DD (optional, server defaults to null)"),
     topics: z.array(z.string().min(2).max(50)).min(1).max(6).describe("Topics/tags (REQUIRED, 1-6 topics, each 2-50 chars). Must identify key themes."),
-    relevance_score: z.number().min(0.4).max(1).describe("Relevance score 0.4-1.0 (REQUIRED). Only store articles with score >= 0.4. Score based on alignment with user's industry profile, subtopics, and must_have_signals."),
+    relevance_score: z.number().min(0.45).max(1).describe("Relevance score 0.45-1.0 (REQUIRED). Only store articles with score >= 0.45. Score based on alignment with user's industry profile, subtopics, and must_have_signals."),
     selection_reason: z.string().min(20).max(200).describe("Why this article was selected (REQUIRED, 20-200 chars). Explain relevance to user's industry and interests."),
     summary: z.string().describe("Article summary (required)"),
     evidence_urls: z.array(z.string()).max(1).optional().describe("Evidence URLs (optional, server auto-fills with [article.url])"),
-  }).describe("Article data to store - IMPORTANT: Only store articles with relevance_score >= 0.4"),
+  }).describe("Article data to store - IMPORTANT: Only store articles with relevance_score >= 0.45"),
 });
 
 export type StoreArticleSummaryInput = z.infer<typeof storeArticleSummaryInputSchema>;
