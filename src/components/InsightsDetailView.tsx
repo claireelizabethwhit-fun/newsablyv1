@@ -142,7 +142,7 @@ export function InsightsDetailView({ reportId, topicFilter, onBack, onClearFilte
         
         <h2 className="text-[#0F172A] mb-2 text-[31px] font-medium">Detailed Insights</h2>
         <p className="text-[#64748B]">
-          {loading ? 'Loading...' : `${summaries.length} article ${summaries.length === 1 ? 'summary' : 'summaries'}`}
+          {loading ? 'Loading...' : `The ${summaries.length} most relevant article summaries are shown below`}
         </p>
       </div>
 
