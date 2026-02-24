@@ -438,29 +438,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
         summaries = await storage.getArticleSummariesByReport(reportId, topicFilterStr);
       }
       
-      // Get source progress info from source_runs (now directly linked to reports)
-      const sourceRuns = await storage.getSourceRunsByReport(reportId);
-      const completedSources = sourceRuns.filter((sr: any) => sr.status === "ok" || sr.status === "completed" || sr.status === "failed");
-      
-      const sourceProgress = {
-        completed: completedSources.length,
-        total: sourceRuns.length,
-        sources: await Promise.all(sourceRuns.map(async (sr: any) => {
-          const source = await storage.getSource(sr.sourceId);
-          const srSummaries = await storage.getArticleSummariesBySourceRun(sr.id);
-          return {
-            name: source?.name || "Unknown",
-            status: sr.status || "queued",
-            articleCount: srSummaries.length
-          };
-        }))
-      };
-      
-      res.json({
-        summaries,
-        progress: sourceProgress,
-        reportStatus: report.status
-      });
+      if (report.reportType === 'weekly') {
+        res.json({
+          summaries,
+          progress: { completed: 0, total: 0, sources: [] },
+          reportStatus: 'completed'
+        });
+      } else {
+        const sourceRuns = await storage.getSourceRunsByReport(reportId);
+        const completedSources = sourceRuns.filter((sr: any) => sr.status === "ok" || sr.status === "completed" || sr.status === "failed");
+        
+        const sourceProgress = {
+          completed: completedSources.length,
+          total: sourceRuns.length,
+          sources: await Promise.all(sourceRuns.map(async (sr: any) => {
+            const source = await storage.getSource(sr.sourceId);
+            const srSummaries = await storage.getArticleSummariesBySourceRun(sr.id);
+            return {
+              name: source?.name || "Unknown",
+              status: sr.status || "queued",
+              articleCount: srSummaries.length
+            };
+          }))
+        };
+        
+        res.json({
+          summaries,
+          progress: sourceProgress,
+          reportStatus: report.status
+        });
+      }
     } catch (error) {
       console.error("Error fetching summaries:", error);
       res.status(500).json({ message: "Failed to fetch summaries" });
