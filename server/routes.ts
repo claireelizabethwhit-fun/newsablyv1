@@ -417,7 +417,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const topicFilterStr = typeof topicFilter === 'string' ? topicFilter : undefined;
-      const summaries = await storage.getArticleSummariesByReport(reportId, topicFilterStr);
+      
+      let summaries;
+      if (report.reportType === 'weekly' && report.timeWindowStart && report.timeWindowEnd) {
+        const allSummaries = await storage.getArticleSummariesForUserTimeWindow(
+          userId,
+          new Date(report.timeWindowStart),
+          new Date(report.timeWindowEnd),
+          18
+        );
+        if (topicFilterStr) {
+          const normalizedFilter = topicFilterStr.trim().toLowerCase();
+          summaries = allSummaries.filter(s =>
+            s.topics && s.topics.some(t => t.trim().toLowerCase() === normalizedFilter)
+          );
+        } else {
+          summaries = allSummaries;
+        }
+      } else {
+        summaries = await storage.getArticleSummariesByReport(reportId, topicFilterStr);
+      }
       
       // Get source progress info from source_runs (now directly linked to reports)
       const sourceRuns = await storage.getSourceRunsByReport(reportId);
