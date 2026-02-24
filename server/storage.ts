@@ -70,7 +70,7 @@ export interface IStorage {
   updateSourceRun(id: number, updates: Partial<InsertSourceRun>): Promise<void>;
   
   getArticleSummariesBySourceRun(sourceRunId: number): Promise<ArticleSummary[]>;
-  getArticleSummariesByReport(reportId: number, topicFilter?: string): Promise<ArticleSummary[]>;
+  getArticleSummariesByReport(reportId: number, topicFilter?: string, limit?: number): Promise<ArticleSummary[]>;
   getTopicFrequenciesByReport(reportId: number): Promise<{ topic: string; count: number }[]>;
   getArticleSummaryCountByReport(reportId: number): Promise<number>;
   createArticleSummary(summary: InsertArticleSummary): Promise<ArticleSummary>;
@@ -287,13 +287,20 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async getArticleSummariesByReport(reportId: number, topicFilter?: string): Promise<ArticleSummary[]> {
-    const results = await db.select().from(articleSummaries).where(eq(articleSummaries.reportId, reportId));
+  async getArticleSummariesByReport(reportId: number, topicFilter?: string, limit?: number): Promise<ArticleSummary[]> {
+    let query = db.select().from(articleSummaries)
+      .where(eq(articleSummaries.reportId, reportId))
+      .orderBy(
+        sql`${articleSummaries.relevanceScore} DESC NULLS LAST`,
+        sql`${articleSummaries.publishedAt} DESC NULLS LAST`
+      );
+    
+    const results = limit ? await (query as any).limit(limit) : await query;
     
     if (topicFilter) {
       const normalizedFilter = topicFilter.trim().toLowerCase();
-      return results.filter(summary => 
-        summary.topics && summary.topics.some(topic => topic.trim().toLowerCase() === normalizedFilter)
+      return results.filter((summary: ArticleSummary) => 
+        summary.topics && summary.topics.some((topic: string) => topic.trim().toLowerCase() === normalizedFilter)
       );
     }
     

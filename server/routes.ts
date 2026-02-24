@@ -435,7 +435,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           summaries = allSummaries;
         }
       } else {
-        summaries = await storage.getArticleSummariesByReport(reportId, topicFilterStr);
+        summaries = await storage.getArticleSummariesByReport(reportId, topicFilterStr, 20);
       }
       
       if (report.reportType === 'weekly') {
