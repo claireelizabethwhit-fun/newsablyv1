@@ -1182,6 +1182,7 @@ async function fetchReportArticleSummaries(params: FetchReportArticleSummariesPa
       source_name: s.sourceName ?? "",
       summary: s.summary ?? "",
       published_at: s.publishedAt ?? "",
+      relevance_score: s.relevanceScore ?? 0,
     }));
 
     notes.push(`Retrieved ${items.length} article summaries for report_id ${report_id}`);
