@@ -460,7 +460,7 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
       <div className="bg-white px-5 lg:px-6 pt-4 pb-2">
         <div className="flex gap-2">
           <button
-            onClick={() => { setReportView('daily'); setActiveTab('current'); setShowInsightsDetail(false); }}
+            onClick={() => { setReportView('daily'); setActiveTab('current'); setShowInsightsDetail(false); setCurrentReportId(null); setIsLoadingInitialReport(true); }}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all ${
               reportView === 'daily'
                 ? 'bg-[#1F6FEB] text-white'
@@ -471,7 +471,7 @@ export function ReportScreen({ onLogout, onboardingReportId, onOnboardingViewed 
             Daily Update
           </button>
           <button
-            onClick={() => { setReportView('weekly'); setActiveTab('current'); setShowInsightsDetail(false); }}
+            onClick={() => { setReportView('weekly'); setActiveTab('current'); setShowInsightsDetail(false); setCurrentReportId(null); setIsLoadingInitialReport(true); }}
             className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all ${
               reportView === 'weekly'
                 ? 'bg-[#1F6FEB] text-white'

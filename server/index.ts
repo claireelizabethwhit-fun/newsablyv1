@@ -138,7 +138,7 @@ app.use((req, res, next) => {
       }
     }, 10_000); // Wait 10 seconds after startup for DB connections to stabilize
 
-    // Periodic check every 2 hours to ensure daily jobs are running
+    // Periodic check every 30 minutes to ensure daily jobs are running
     setInterval(async () => {
       try {
         console.log('[SCHEDULER] Periodic check: ensuring daily jobs are enqueued...');
@@ -153,6 +153,6 @@ app.use((req, res, next) => {
       } catch (error) {
         console.error('[SCHEDULER] Periodic daily job check failed:', error);
       }
-    }, 2 * 60 * 60 * 1000); // Every 2 hours
+    }, 30 * 60 * 1000); // Every 30 minutes
   });
 })();

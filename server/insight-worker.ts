@@ -413,8 +413,13 @@ async function insightWorkerTick(workerId: string): Promise<void> {
 
     console.log(`[INSIGHT_WORKER ${workerId}] Claimed ${jobs.length} insight jobs (${dailyJobs.length} daily, ${weeklyJobs.length} weekly, ${legacyJobs.length} legacy)`);
 
-    for (const job of jobs) {
+    for (let i = 0; i < jobs.length; i++) {
+      const job = jobs[i];
       try {
+        if (i > 0) {
+          console.log(`[INSIGHT_WORKER ${workerId}] Waiting 15s between insight jobs to avoid rate limits`);
+          await sleep(15_000);
+        }
         await processInsightJob(job, workerId);
       } catch (error) {
         console.error(`[INSIGHT_WORKER ${workerId}] Error processing insight job ${job.id}:`, error);

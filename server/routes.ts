@@ -292,7 +292,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const reportsWithOutputs = await Promise.all(
         reports.map(async (report) => {
           const output = await storage.getReportOutput(report.id);
-          const articleSummaryCount = await storage.getArticleSummaryCountByReport(report.id);
+          let articleSummaryCount: number;
+          if (report.reportType === 'weekly' && report.timeWindowStart && report.timeWindowEnd) {
+            const weekSummaries = await storage.getArticleSummariesForUserTimeWindow(
+              userId,
+              new Date(report.timeWindowStart),
+              new Date(report.timeWindowEnd),
+              18
+            );
+            articleSummaryCount = weekSummaries.length;
+          } else {
+            articleSummaryCount = await storage.getArticleSummaryCountByReport(report.id);
+          }
           const hasOutputs = !!output?.executiveSummary || (output?.keyTakeaways?.length ?? 0) > 0;
           const hasSummariesOnly = !hasOutputs && articleSummaryCount > 0;
           
