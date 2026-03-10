@@ -357,7 +357,8 @@ async function processInsightJob(job: Job, workerId: string): Promise<void> {
         
         if (output) {
           await storage.completeJob(job.id, { status: 'completed', reportId: job.reportId! });
-          console.log(`[INSIGHT_WORKER ${workerId}] Insight job ${job.id} completed successfully with output`);
+          await storage.updateReportStatus(job.reportId!, 'complete');
+          console.log(`[INSIGHT_WORKER ${workerId}] Insight job ${job.id} completed successfully with output, report ${job.reportId} marked complete`);
           return;
         } else {
           const errorMsg = "Agent completed but did not store report output";
